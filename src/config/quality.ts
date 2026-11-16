@@ -1,0 +1,21 @@
+/** Render quality tiers. 'auto' starts at high and steps down when FPS is low. */
+export type QualitySetting = 'auto' | 'high' | 'balanced' | 'performance';
+export type QualityTier = Exclude<QualitySetting, 'auto'>;
+
+export interface QualityProfile {
+  label: string;
+  /** Device-pixel-ratio cap. */
+  maxDpr: number;
+  /** Floor reflection render-target size; 0 disables real-time reflections. */
+  reflectionResolution: number;
+  postprocessing: boolean;
+  multisampling: number;
+}
+
+export const QUALITY: Record<QualityTier, QualityProfile> = {
+  high: { label: 'High', maxDpr: 1.5, reflectionResolution: 512, postprocessing: true, multisampling: 4 },
+  balanced: { label: 'Balanced', maxDpr: 1, reflectionResolution: 256, postprocessing: true, multisampling: 0 },
+  performance: { label: 'Performance', maxDpr: 0.85, reflectionResolution: 0, postprocessing: false, multisampling: 0 },
+};
+
+export const TIER_ORDER: QualityTier[] = ['high', 'balanced', 'performance'];

@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+
+:root {
+  --accent: #e2b77a;
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #0b0a09;
+  color: #fff;
+  overscroll-behavior: none;
+  /* full-screen 3D app: the browser must never turn drags into pan/zoom gestures
+     (that fires pointercancel and kills touch look-around) */
+  touch-action: none;
+}
+
+body {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+canvas {
+  display: block;
+  outline: none;
+}
+
+
+@keyframes heroDrift {
+  from {
+    transform: scale(1.05) translate(0, 0);
+  }
+  to {
+    transform: scale(1.1) translate(-1.5%, -1%);
+  }
+}
