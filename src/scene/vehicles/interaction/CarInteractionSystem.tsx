@@ -273,16 +273,11 @@ function Hotspots({
         s.anchor ? (
           <Fragment key={s.key}>
             {createPortal(
-              <Html
-                center
-                zIndexRange={[20, 0]}
-                style={{ pointerEvents: "auto" }}
+              <FacingGate
+                anchor={s.anchor}
+                root={controller.registry.root}
+                extents={extents}
               >
-                <FacingGate
-                  anchor={s.anchor}
-                  root={controller.registry.root}
-                  extents={extents}
-                >
                   <button
                     type="button"
                     data-hotspot={s.key}
@@ -302,8 +297,7 @@ function Hotspots({
                       <span className="absolute bottom-[3px] right-[3px] h-2 w-2 rounded-full bg-[var(--accent)] shadow-[0_0_6px_rgba(226,183,122,0.95)]" />
                     )}
                   </button>
-                </FacingGate>
-              </Html>,
+              </FacingGate>,
               s.anchor,
             )}
           </Fragment>
@@ -348,6 +342,10 @@ const _c = new THREE.Vector3();
  * on the far side don't show "through" the body. Outward direction = normal of
  * the footprint ellipse at the anchor's position; cabin/roof spots stay visible.
  * Runs per frame and only touches the DOM when visibility flips.
+ *
+ * Must live OUTSIDE <Html>: drei renders Html children in a separate React
+ * root, so R3F hooks (useFrame) would throw there. The ref still works across
+ * roots, so the per-frame loop here drives the DOM wrapper inside Html.
  */
 function FacingGate({
   anchor,
@@ -385,8 +383,10 @@ function FacingGate({
     el.style.pointerEvents = visible ? "auto" : "none";
   });
   return (
-    <div ref={ref} style={{ transition: "opacity 200ms ease" }}>
-      {children}
-    </div>
+    <Html center zIndexRange={[20, 0]} style={{ pointerEvents: "auto" }}>
+      <div ref={ref} style={{ transition: "opacity 200ms ease" }}>
+        {children}
+      </div>
+    </Html>
   );
 }
