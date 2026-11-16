@@ -54,6 +54,11 @@ interface Flight {
 
 const ease = gsap.parseEase('power2.inOut');
 
+/** Circle mouse cursor for the 3D view (white ring with a dark outline, hotspot at the centre). */
+const CIRCLE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="7" fill="none" stroke="rgba(0,0,0,0.55)" stroke-width="3.5"/><circle cx="12" cy="12" r="7" fill="none" stroke="white" stroke-width="1.6"/></svg>',
+)}") 12 12, auto`;
+
 const INTERACTIVE_CARS = VEHICLES.filter((v) => v.model).map((v) => ({ id: v.id, x: v.position[0], z: v.position[2] }));
 
 interface ExplorePose {
@@ -407,7 +412,7 @@ export function CameraRig() {
       if (!down && st.mode !== 'transition') {
         const id = locked ? pickVehicle(camera) : pickVehicle(camera, toNdc(e));
         if (id !== st.hoveredId) st.setHovered(id);
-        dom.style.cursor = locked ? 'none' : id ? 'pointer' : st.mode === 'inspect' ? 'grab' : 'crosshair';
+        dom.style.cursor = locked ? 'none' : id ? 'pointer' : st.mode === 'inspect' ? 'grab' : CIRCLE_CURSOR;
       }
     };
     const onPointerUp = (e: PointerEvent) => {
@@ -436,7 +441,7 @@ export function CameraRig() {
     const onLockChange = () => {
       const locked = document.pointerLockElement === dom;
       store.getState().setPointerLocked(locked);
-      dom.style.cursor = locked ? 'none' : 'crosshair';
+      dom.style.cursor = locked ? 'none' : CIRCLE_CURSOR;
     };
     const onWheel = (e: WheelEvent) => {
       if (store.getState().mode !== 'interior') return;
@@ -458,6 +463,7 @@ export function CameraRig() {
     dom.addEventListener('pointercancel', onPointerCancel);
     document.addEventListener('pointerlockchange', onLockChange);
     dom.style.touchAction = 'none';
+    dom.style.cursor = CIRCLE_CURSOR;
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

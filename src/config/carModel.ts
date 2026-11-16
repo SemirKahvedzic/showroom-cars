@@ -101,7 +101,8 @@ export interface CarModelDefinition {
   addedLamps: { indicatorLeft: AddedLampDef[]; indicatorRight: AddedLampDef[] };
   /** Localized real lights (model space). */
   lights: {
-    headBeam: { position: Vec3; target: Vec3 };
+    /** One beam per headlight (car-left, car-right): origin just ahead of the lamp, aimed at the floor ahead. */
+    headBeams: { left: { position: Vec3; target: Vec3 }; right: { position: Vec3; target: Vec3 } };
     tailGlow: { position: Vec3 };
     cabin: { position: Vec3 };
   };

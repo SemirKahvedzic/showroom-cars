@@ -15,17 +15,22 @@ import type { CarController } from './CarController';
  * and slow to compile (slow showroom start) and to run. Instead a fixed, small
  * pool is assigned each frame to the cars that request it. Priority: the car you
  * sit in, then the focused/selected car, then the car closest to the camera.
+ * The two head beams form a pair (left + right headlight) for the top-priority car
+ * with headlights on; other cars keep their glowing lamps without a floor beam.
  * Lamp glow (emissive) is per car and unaffected; only the light *cast* is pooled.
  */
+/** beams = one LEFT + one RIGHT headlight beam, given to the highest-priority car. */
 export const POOL = { beams: 2, tails: 1, cabins: 1 };
 
 const tmpA = new THREE.Vector3();
+/** Each of the two beams carries a share of the car's total beam intensity. */
+const PER_BEAM = 0.6;
 
 function makeBeam() {
   // Low-mounted beam aimed down the road. Linear decay keeps the pool even; it casts
   // shadows so the platform blocks it (no light leaking "under" the podium). The shadow
   // map is static and refreshed only when a beam moves to another car.
-  const l = new THREE.SpotLight('#e4edff', 0, 16, 0.75, 0.45, 1);
+  const l = new THREE.SpotLight('#e4edff', 0, 16, 0.55, 0.5, 1);
   l.castShadow = true;
   l.shadow.mapSize.set(512, 512);
   l.shadow.camera.near = 0.1;
@@ -80,16 +85,24 @@ export function VehicleLightPool() {
       });
     };
 
-    assign(
-      lights.beams,
-      (c) => c.lighting.requested.headBeam,
-      (l, c) => {
-        c.toWorld(c.def.lights.headBeam.position, l.position);
-        c.toWorld(c.def.lights.headBeam.target, l.target.position);
-        l.target.updateMatrixWorld();
-      },
-      owners.beams,
-    );
+    // head beams: a left/right pair for the top-priority car with headlights on
+    const beamCar = ranked.find((c) => c.lighting.requested.headBeam > 0) ?? null;
+    if (owners.beams[0] !== (beamCar?.carId ?? null)) {
+      owners.beams[0] = beamCar?.carId ?? null;
+      requestShadowUpdate(2); // beams moved to another car → refresh their shadow maps
+    }
+    (['left', 'right'] as const).forEach((side, i) => {
+      const l = lights.beams[i];
+      if (!beamCar) {
+        l.intensity = 0;
+        return;
+      }
+      const b = beamCar.def.lights.headBeams[side];
+      beamCar.toWorld(b.position, l.position);
+      beamCar.toWorld(b.target, l.target.position);
+      l.target.updateMatrixWorld();
+      l.intensity = beamCar.lighting.requested.headBeam * PER_BEAM;
+    });
     assign(lights.tails, (c) => c.lighting.requested.tailGlow, (l, c) => void c.toWorld(c.def.lights.tailGlow.position, l.position));
     assign(lights.cabins, (c) => c.lighting.requested.cabin, (l, c) => void c.toWorld(c.def.lights.cabin.position, l.position));
   });

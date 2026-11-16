@@ -161,13 +161,15 @@ function Hotspots({ carId, controller }: { carId: string; controller: CarControl
                   aria-pressed={s.active}
                   title={s.label}
                   onClick={s.onClick}
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-sm transition duration-200 hover:scale-110 [&_svg]:h-4 [&_svg]:w-4 ${
-                    s.active
-                      ? 'border-[var(--accent)] bg-[var(--accent)]/30 text-[var(--accent)] shadow-[0_0_14px_rgba(226,183,122,0.7)]'
-                      : 'border-white/60 bg-black/45 text-white shadow-[0_0_10px_rgba(255,255,255,0.35)]'
+                  className={`relative flex h-8 w-8 items-center justify-center rounded-full border-2 bg-black/90 text-white transition duration-200 hover:scale-110 hover:border-[var(--accent)] hover:text-[var(--accent)] [&_svg]:h-4 [&_svg]:w-4 ${
+                    s.active ? 'border-black shadow-[0_0_0_1px_rgba(255,255,255,0.35)]' : 'border-white/70 shadow-[0_2px_10px_rgba(0,0,0,0.6)]'
                   }`}
                 >
                   {s.icon}
+                  {/* current state: a lit dot inside the black circle while the option is on */}
+                  {s.active && (
+                    <span className="absolute bottom-[3px] right-[3px] h-2 w-2 rounded-full bg-[var(--accent)] shadow-[0_0_6px_rgba(226,183,122,0.95)]" />
+                  )}
                 </button>
               </Html>,
               s.anchor,

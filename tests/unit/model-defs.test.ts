@@ -32,10 +32,15 @@ describe.each([
     );
     expect(def.interior.exitButton).toHaveLength(3);
   });
-  it('aims the headlight beam forward and down onto the floor', () => {
-    const { position: p, target: t } = def.lights.headBeam;
-    expect(Math.sign(t[2] - p[2])).toBe(def.forwardZ);
-    expect(t[1]).toBeLessThan(p[1]);
+  it('aims one beam per headlight forward and down onto the floor', () => {
+    for (const side of ['left', 'right'] as const) {
+      const { position: p, target: t } = def.lights.headBeams[side];
+      expect(Math.sign(t[2] - p[2])).toBe(def.forwardZ);
+      expect(t[1]).toBeLessThan(p[1]);
+    }
+    // car-left beam sits on the car-left side (left = +X when the nose is +Z, −X when it is −Z)
+    expect(Math.sign(def.lights.headBeams.left.position[0])).toBe(def.forwardZ);
+    expect(Math.sign(def.lights.headBeams.right.position[0])).toBe(-def.forwardZ);
   });
 });
 

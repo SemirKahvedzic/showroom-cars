@@ -66,7 +66,10 @@ export const FERRARI_458: CarModelDefinition = {
   lights: {
     // origin just ahead of the nose (z min −2.27) so the body does not shadow its own beam
     // aimed ~2.5 m ahead so the light pool starts right in front of the car
-    headBeam: { position: [0, 0.6, -2.4], target: [0, 0, -4.9] },
+    headBeams: {
+      left: { position: [-0.55, 0.6, -2.35], target: [-0.85, 0, -5.1] },
+      right: { position: [0.55, 0.6, -2.35], target: [0.85, 0, -5.1] },
+    },
     tailGlow: { position: [0, 0.9, 2.25] },
     cabin: { position: [0, 1.0, -0.1] },
   },

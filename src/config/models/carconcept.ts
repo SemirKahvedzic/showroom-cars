@@ -104,7 +104,10 @@ export const CAR_CONCEPT: CarModelDefinition = {
   lights: {
     // origin just ahead of the nose (z max 2.42) so the body does not shadow its own beam
     // aimed ~2.5 m ahead so the light pool starts right in front of the car
-    headBeam: { position: [0, 0.62, 2.55], target: [0, 0, 5.0] },
+    headBeams: {
+      left: { position: [0.56, 0.62, 2.5], target: [0.85, 0, 5.2] },
+      right: { position: [-0.56, 0.62, 2.5], target: [-0.85, 0, 5.2] },
+    },
     tailGlow: { position: [0, 0.9, -1.8] },
     cabin: { position: [0, 1.0, 0.15] },
   },
