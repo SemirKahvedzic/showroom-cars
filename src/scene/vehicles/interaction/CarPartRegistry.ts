@@ -130,9 +130,22 @@ export class CarPartRegistry {
       parent.add(steerPivot);
       steerPivot.updateMatrixWorld(true);
       spinPivot.attach(node); // preserves the wheel's world transform
+      // Some models ship with the front wheels already steered (CarConcept: 30° right).
+      // Measure that baked toe and straighten the wheel inside the pivot so steer angle 0 really means straight ahead.
+      const toe = id === 'fl' || id === 'fr' ? bakedToe(root, node) : 0;
+      const straighten = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -toe);
+      if (toe !== 0) {
+        node.position.applyQuaternion(straighten);
+        node.quaternion.premultiply(straighten);
+      }
       this.restore.push(() => {
         steerPivot.quaternion.copy(base);
         spinPivot.quaternion.identity();
+        if (toe !== 0) {
+          const undo = straighten.clone().invert();
+          node.position.applyQuaternion(undo);
+          node.quaternion.premultiply(undo);
+        }
         steerPivot.updateMatrixWorld(true);
         parent.attach(node);
       });
@@ -273,4 +286,25 @@ export class CarPartRegistry {
     for (const o of this.created) o.removeFromParent();
     for (const m of this.ownedMaterials) m.dispose();
   }
+}
+
+/**
+ * Yaw (rad, about model +Y) of a wheel's axle away from the model X axis, i.e. how far
+ * the wheel is already steered in the source file. The axle is the wheel node's own local
+ * axis closest to the geometry's least-variance direction — snapped to a cardinal axis so
+ * tread/caliper asymmetry does not skew it. Returns 0 below 0.5° (noise).
+ */
+function bakedToe(root: THREE.Object3D, wheel: THREE.Object3D): number {
+  root.updateMatrixWorld(true);
+  const pts = verticesInModelSpace(wheel, [wheel]); // wheel-local coordinates
+  if (pts.length < 16) return 0;
+  const n = planeFit(pts).normal;
+  const abs = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+  const local = new THREE.Vector3().setComponent(abs.indexOf(Math.max(...abs)), 1);
+  const toModel = new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(wheel.matrixWorld);
+  const axle = local.transformDirection(toModel);
+  if (axle.x < 0) axle.negate();
+  // Ry(θ)·(1,0,0) = (cos θ, 0, −sin θ)
+  const toe = Math.atan2(-axle.z, axle.x);
+  return Math.abs(toe) < THREE.MathUtils.degToRad(0.5) ? 0 : toe;
 }
