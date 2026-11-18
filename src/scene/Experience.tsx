@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Bloom, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { Bloom, EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import { START_VIEW } from '@/config/showroom';
 import { VEHICLES } from '@/config/vehicles';
@@ -293,7 +293,13 @@ export default function Experience() {
       <WarmUp />
       <CameraRig />
       {profile.postprocessing && (
-        <EffectComposer key={`fx-${profile.multisampling}`} multisampling={profile.multisampling}>
+        <EffectComposer key={`fx-${profile.multisampling}-${profile.ao ? 'ao' : 'noao'}`} multisampling={profile.multisampling}>
+          {/* contact shadows/occlusion in corners, under furniture and cars, in wheel arches (world units = metres) */}
+          {profile.ao ? (
+            <N8AO quality={profile.ao.quality} halfRes={profile.ao.halfRes} aoRadius={0.9} distanceFalloff={1} intensity={3} color="black" />
+          ) : (
+            <></>
+          )}
           <Bloom mipmapBlur intensity={preset.bloom.intensity} luminanceThreshold={preset.bloom.threshold} luminanceSmoothing={0.15} radius={0.55} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
           <Vignette offset={0.32} darkness={0.45} />

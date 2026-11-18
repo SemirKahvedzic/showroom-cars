@@ -10,12 +10,14 @@ export interface QualityProfile {
   reflectionResolution: number;
   postprocessing: boolean;
   multisampling: number;
+  /** Screen-space ambient occlusion (N8AO); null = off. Requires postprocessing. */
+  ao: { quality: 'low' | 'medium' | 'high'; halfRes: boolean } | null;
 }
 
 export const QUALITY: Record<QualityTier, QualityProfile> = {
-  high: { label: 'High', maxDpr: 1.5, reflectionResolution: 512, postprocessing: true, multisampling: 4 },
-  balanced: { label: 'Balanced', maxDpr: 1, reflectionResolution: 256, postprocessing: true, multisampling: 0 },
-  performance: { label: 'Performance', maxDpr: 0.85, reflectionResolution: 0, postprocessing: false, multisampling: 0 },
+  high: { label: 'High', maxDpr: 1.5, reflectionResolution: 512, postprocessing: true, multisampling: 4, ao: { quality: 'medium', halfRes: false } },
+  balanced: { label: 'Balanced', maxDpr: 1, reflectionResolution: 256, postprocessing: true, multisampling: 0, ao: { quality: 'low', halfRes: true } },
+  performance: { label: 'Performance', maxDpr: 0.85, reflectionResolution: 0, postprocessing: false, multisampling: 0, ao: null },
 };
 
 export const TIER_ORDER: QualityTier[] = ['high', 'balanced', 'performance'];
