@@ -57,6 +57,8 @@ interface ShowroomState {
   sceneReady: boolean;
   /** Image-based lighting applied (HDR loaded + interior environment captured). */
   lightingReady: boolean;
+  /** Auto quality has picked the starting tier (FPS measured behind the loader). */
+  perfCalibrated: boolean;
   /** All shaders compiled — the scene can be revealed without pop-in. */
   warmedUp: boolean;
   lightingPresetId: string;
@@ -96,6 +98,7 @@ interface ShowroomState {
   setSceneReady: (v: boolean) => void;
   setLightingReady: (v: boolean) => void;
   setWarmedUp: (v: boolean) => void;
+  setPerfCalibrated: (v: boolean) => void;
   /** Clears per-visit runtime state when the showroom unmounts (leaving to the homepage). */
   resetSession: () => void;
   setVehicleStatus: (id: string, s: VehicleStatus) => void;
@@ -113,6 +116,7 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
   sceneReady: false,
   lightingReady: false,
   warmedUp: false,
+  perfCalibrated: false,
   lightingPresetId: DEFAULT_PRESET.id,
   vehicleStatus: {},
   assetErrors: [],
@@ -174,6 +178,7 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
   setSceneReady: (sceneReady) => set({ sceneReady }),
   setLightingReady: (lightingReady) => set({ lightingReady }),
   setWarmedUp: (warmedUp) => set({ warmedUp }),
+  setPerfCalibrated: (perfCalibrated) => set({ perfCalibrated }),
   resetSession: () =>
     set({
       mode: 'explore',
@@ -185,6 +190,7 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
       sceneReady: false,
       lightingReady: false,
       warmedUp: false,
+      perfCalibrated: false,
       vehicleStatus: {},
       assetErrors: [],
       cameraCommand: null,

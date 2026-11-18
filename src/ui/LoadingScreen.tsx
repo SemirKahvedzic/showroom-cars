@@ -7,9 +7,10 @@ import { LogoMark } from './icons';
 /** Full-screen loader driven by three's DefaultLoadingManager (via drei useProgress). */
 export function LoadingScreen() {
   const { progress, active, item, errors } = useProgress();
-  // reveal only when geometry, lighting and compiled shaders are all ready
-  const sceneReady = useShowroomStore((s) => s.sceneReady && s.lightingReady && s.warmedUp);
+  // reveal only when geometry, lighting, compiled shaders and the quality tier are all ready
+  const sceneReady = useShowroomStore((s) => s.sceneReady && s.lightingReady && s.warmedUp && s.perfCalibrated);
   const lit = useShowroomStore((s) => s.lightingReady);
+  const warmed = useShowroomStore((s) => s.warmedUp);
   const [hidden, setHidden] = useState(false);
   const done = sceneReady && !active && progress >= 100;
 
@@ -38,7 +39,7 @@ export function LoadingScreen() {
         <div className="h-full bg-[var(--accent)] transition-[width] duration-300" style={{ width: `${pct}%` }} />
       </div>
       <div className="mt-3 flex w-64 justify-between text-[11px] text-white/45">
-        <span className="truncate pr-4">{done ? 'Ready' : active && file ? `Loading ${file}` : progress >= 100 ? (lit ? 'Preparing materials' : 'Lighting the showroom') : 'Preparing showroom'}</span>
+        <span className="truncate pr-4">{done ? 'Ready' : active && file ? `Loading ${file}` : progress >= 100 ? (warmed && lit ? 'Tuning for your device' : lit ? 'Preparing materials' : 'Lighting the showroom') : 'Preparing showroom'}</span>
         <span className="tabular-nums">{pct}%</span>
       </div>
       {errors.length > 0 && (

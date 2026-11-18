@@ -33,7 +33,14 @@ const LOOK_DRAG = 0.0036;
 const PITCH_LIMIT = 1.45;
 const CLICK_TOLERANCE = 6;
 const TRANSITION_TIME = 1.6;
-const INSPECT_DISTANCE = 7.2;
+const INSPECT_DISTANCE = 6.2;
+/**
+ * Orbit zoom-out cap. Neighbouring cars stand 10 m apart and reach ~2.5 m from their
+ * centre, so beyond ~7.5 m the orbit swings through the next car — keep a margin.
+ */
+const MAX_INSPECT_DISTANCE = 6.8;
+/** Horizontal start distance (inspect height is ~1.35 m above the focus → stays below the cap). */
+const inspectStart = (fit: number) => Math.min(INSPECT_DISTANCE * fit, 6.5);
 const INSPECT_HEIGHT = 2.1;
 const CAR_FOCUS_Y = 0.75;
 const DEFAULT_FOV = 62;
@@ -123,7 +130,7 @@ export function CameraRig() {
     const { ACTION } = CameraControls;
     controls.enabled = false;
     controls.minDistance = 3.2;
-    controls.maxDistance = 10;
+    controls.maxDistance = MAX_INSPECT_DISTANCE;
     controls.minPolarAngle = 0.2;
     controls.maxPolarAngle = Math.PI / 2 - 0.03;
     controls.smoothTime = 0.35;
@@ -182,7 +189,7 @@ export function CameraRig() {
     if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
     dir.normalize();
     const fit = THREE.MathUtils.clamp(1.6 / (camera.aspect + 0.55), 1, 1.7);
-    const dest = focus.clone().addScaledVector(dir, INSPECT_DISTANCE * 0.85 * fit).setY(INSPECT_HEIGHT);
+    const dest = focus.clone().addScaledVector(dir, inspectStart(fit) * 0.85).setY(INSPECT_HEIGHT);
     dest.x = THREE.MathUtils.clamp(dest.x, BOUNDS.minX + 0.8, BOUNDS.maxX - 1.0);
     dest.z = THREE.MathUtils.clamp(dest.z, BOUNDS.minZ + 0.8, BOUNDS.maxZ - 1.0);
     return { dest, focus };
@@ -293,10 +300,9 @@ export function CameraRig() {
     const dir = camera.position.clone().sub(focus).setY(0);
     if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
     dir.normalize().lerp(new THREE.Vector3(0.25, 0, 1).normalize(), 0.35).normalize();
-    // portrait screens need more distance to frame a ~4.5 m long car
+    // portrait screens need more distance to frame a ~4.5 m long car (capped: neighbouring cars)
     const fit = THREE.MathUtils.clamp(1.6 / (camera.aspect + 0.55), 1, 1.7);
-    controls.maxDistance = Math.max(10, INSPECT_DISTANCE * fit + 1);
-    const dest = focus.clone().addScaledVector(dir, INSPECT_DISTANCE * fit).setY(INSPECT_HEIGHT);
+    const dest = focus.clone().addScaledVector(dir, inspectStart(fit)).setY(INSPECT_HEIGHT);
     dest.x = THREE.MathUtils.clamp(dest.x, BOUNDS.minX + 0.8, BOUNDS.maxX - 1.0);
     dest.z = THREE.MathUtils.clamp(dest.z, BOUNDS.minZ + 0.8, BOUNDS.maxZ - 1.0);
     flyTo(dest, focus, () => {

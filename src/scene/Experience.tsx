@@ -89,21 +89,109 @@ const AUTO = {
   maxChanges: 4,
 };
 
+/** Start-up benchmark, run behind the loading screen. */
+const CALIBRATE = {
+  /** after warm-up / a tier change skip this many frames (first-use uploads, RT re-allocation)… */
+  settleFrames: 20,
+  /** …but never wait longer than this (a slow device may never render 20 frames quickly) */
+  settleMaxMs: 1500,
+  settleMinMs: 400,
+  /** measuring window; extended up to windowMaxMs until it holds minFrames */
+  /** long enough to catch periodic stalls (e.g. one long frame per second) */
+  windowMs: 2000,
+  windowMaxMs: 4000,
+  minFrames: 5,
+  /** FPS below this steps the tier down before the showroom is revealed */
+  targetFps: 45,
+  /** far below target → skip straight to the lowest tier */
+  hopelessFps: 20,
+};
+
 /**
- * FPS governor for quality 'auto': measures frame rate in windows and steps
- * the tier down (or back up) — at most AUTO.maxChanges times to avoid flip-flopping.
+ * Time-weighted FPS (same measure as the runtime governor) minus the single slowest
+ * frame, so one late upload does not decide the tier — periodic stalls still count.
+ */
+const windowFps = (deltas: number[]) => {
+  const total = deltas.reduce((t, d) => t + d, 0) - Math.max(...deltas);
+  return ((deltas.length - 1) * 1000) / Math.max(1, total);
+};
+
+/**
+ * Picks the starting tier while the loading screen is still up: once shaders are
+ * compiled and the lighting captured, the Canvas renders behind the loader, the
+ * frame rate is measured at the current tier and the tier steps down until
+ * the target is met. The showroom is revealed already at its final quality — no
+ * visible switch a few seconds after entering. Only the single slowest frame of
+ * a window is ignored: a one-off hitch does not decide, repeated stutter does.
+ */
+function useAutoCalibration() {
+  const quality = useShowroomStore((s) => s.quality);
+  // the first frames after warm-up are long one-off hitches (lighting capture) → wait for it
+  const ready = useShowroomStore((s) => s.warmedUp && s.lightingReady);
+  const calibrated = useShowroomStore((s) => s.perfCalibrated);
+  const st = useRef({ phaseStart: 0, settled: 0, last: 0, start: 0, deltas: [] as number[] });
+
+  // fixed tier → nothing to measure
+  useEffect(() => {
+    if (ready && !calibrated && quality !== 'auto') useShowroomStore.getState().setPerfCalibrated(true);
+  }, [ready, calibrated, quality]);
+
+  useFrame(() => {
+    if (quality !== 'auto' || !ready || calibrated || document.hidden) return;
+    const now = performance.now();
+    const s = st.current;
+    const store = useShowroomStore.getState();
+    if (s.phaseStart === 0) s.phaseStart = now;
+    const sincePhase = now - s.phaseStart;
+    // settling after warm-up or a tier change
+    if (s.start === 0) {
+      s.settled++;
+      const done = sincePhase >= CALIBRATE.settleMinMs && (s.settled >= CALIBRATE.settleFrames || sincePhase >= CALIBRATE.settleMaxMs);
+      if (done) {
+        s.start = now;
+        s.last = now;
+        s.deltas = [];
+      }
+      return;
+    }
+    s.deltas.push(now - s.last);
+    s.last = now;
+    const elapsed = now - s.start;
+    if (elapsed < CALIBRATE.windowMs || (s.deltas.length < CALIBRATE.minFrames && elapsed < CALIBRATE.windowMaxMs)) return;
+
+    const fps = windowFps(s.deltas);
+    const i = TIER_ORDER.indexOf(store.autoTier);
+    const last = TIER_ORDER.length - 1;
+    if (fps >= CALIBRATE.targetFps || i === last) return store.setPerfCalibrated(true);
+    const next = fps < CALIBRATE.hopelessFps ? last : i + 1;
+    store.setAutoTier(TIER_ORDER[next]);
+    if (next === last) return store.setPerfCalibrated(true); // lowest tier: nothing left to test
+    // re-measure at the new tier
+    s.phaseStart = now;
+    s.settled = 0;
+    s.start = 0;
+  });
+}
+
+/**
+ * FPS governor for quality 'auto'. The starting tier is chosen behind the loader
+ * (useAutoCalibration); afterwards frame rate is measured in windows and the tier
+ * steps down on sustained low FPS (or back up) — at most AUTO.maxChanges times.
  */
 function AutoQuality() {
+  useAutoCalibration();
   const quality = useShowroomStore((s) => s.quality);
-  // only judge performance once the scene is revealed (shader compilation is over)
-  const sceneReady = useShowroomStore((s) => s.warmedUp);
-  const st = useRef({ start: 0, frames: 0, changes: 0, settleUntil: 0, highWindows: 0 });
+  // only judge performance once the start-up calibration has picked a tier
+  const sceneReady = useShowroomStore((s) => s.perfCalibrated);
+  const st = useRef({ start: 0, frames: 0, changes: 0, settleUntil: 0, highWindows: 0, ceiling: -1 });
 
   useFrame(() => {
     if (quality !== 'auto' || !sceneReady || document.hidden) return;
     const now = performance.now();
     const s = st.current;
     if (s.settleUntil === 0) s.settleUntil = now + AUTO.settleMs;
+    // never climb above the tier the start-up calibration settled on (no visible pop later)
+    if (s.ceiling < 0) s.ceiling = TIER_ORDER.indexOf(useShowroomStore.getState().autoTier);
     if (now < s.settleUntil || s.changes >= AUTO.maxChanges) {
       s.start = now;
       s.frames = 0;
@@ -120,7 +208,7 @@ function AutoQuality() {
     const i = TIER_ORDER.indexOf(autoTier);
     let next = i;
     if (fps < AUTO.declineBelow && i < TIER_ORDER.length - 1) next = i + 1;
-    else if (fps > AUTO.inclineAbove && i > 0 && ++s.highWindows >= 3) next = i - 1;
+    else if (fps > AUTO.inclineAbove && i > s.ceiling && ++s.highWindows >= 3) next = i - 1;
     if (next !== i) {
       s.changes++;
       s.highWindows = 0;
