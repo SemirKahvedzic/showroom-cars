@@ -234,7 +234,7 @@ describe('barrier ring', () => {
         const z = p.z - Math.sin(p.yaw) * p.len * k;
         expect(onStage(x, z)).toBe(false);
       }
-      expect(p.len).toBeGreaterThan(1.2);
+      expect(p.len).toBeGreaterThan(0.5); // corner arcs use short panels
       expect(p.len).toBeLessThanOrEqual(PANEL * 1.25);
     }
   });

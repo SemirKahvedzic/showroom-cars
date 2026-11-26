@@ -2,6 +2,9 @@ import { BARRIER_RING, STAGE, STAGE_BOX } from '@/config/piazza';
 
 /** Barrier panel length (m). */
 export const PANEL = 2.2;
+/** Radius of the rounded ring corners (m) and the number of short panels along each quarter arc. */
+export const CORNER_R = 2;
+const CORNER_SEGS = 5;
 
 /** Is (x, z) on the stage footprint (deck, truss towers, stairs) plus `margin`? */
 export function onStage(x: number, z: number, margin = 0) {
@@ -15,9 +18,10 @@ export function onStage(x: number, z: number, margin = 0) {
 }
 
 /**
- * Barrier panels along the ring. Each side is cut where it would run into the
- * stage (the stage closes the ring there) and at the front entrance; every free
- * stretch is filled with whole panels, slightly shortened to fit exactly.
+ * Barrier panels along the ring, laid out as a rounded rectangle: straight sides
+ * of whole panels (slightly shortened to fit exactly) joined by quarter arcs of
+ * short panels that follow the curve. Everything is cut where it would run into
+ * the stage (the stage closes the ring there) and at the front entrance.
  */
 export function barrierPanels() {
   const out: { x: number; z: number; yaw: number; len: number }[] = [];
@@ -52,9 +56,28 @@ export function barrierPanels() {
       }
     }
   };
-  run(minX, minZ, maxX, minZ);
-  run(maxX, minZ, maxX, maxZ);
-  run(maxX, maxZ, minX, maxZ, [-3.5, 3.5]); // entrance gap at the front
-  run(minX, maxZ, minX, minZ);
+  const R = CORNER_R;
+  run(minX + R, minZ, maxX - R, minZ);
+  run(maxX, minZ + R, maxX, maxZ - R);
+  run(maxX - R, maxZ, minX + R, maxZ, [-3.5, 3.5]); // entrance gap at the front
+  run(minX, maxZ - R, minX, minZ + R);
+  // rounded corners: chords of a quarter circle around each inset corner centre
+  const corners: [number, number, number][] = [
+    [maxX - R, minZ + R, -Math.PI / 2],
+    [maxX - R, maxZ - R, 0],
+    [minX + R, maxZ - R, Math.PI / 2],
+    [minX + R, minZ + R, Math.PI],
+  ];
+  for (const [cx, cz, a0] of corners) {
+    for (let i = 0; i < CORNER_SEGS; i++) {
+      const t0 = a0 + ((Math.PI / 2) * i) / CORNER_SEGS;
+      const t1 = a0 + ((Math.PI / 2) * (i + 1)) / CORNER_SEGS;
+      const x0 = cx + Math.cos(t0) * R, z0 = cz + Math.sin(t0) * R;
+      const x1 = cx + Math.cos(t1) * R, z1 = cz + Math.sin(t1) * R;
+      const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+      if (onStage(x0, z0, 0.3) || onStage(x1, z1, 0.3)) continue;
+      out.push({ x, z, yaw: Math.atan2(x1 - x0, z1 - z0) - Math.PI / 2, len: Math.hypot(x1 - x0, z1 - z0) });
+    }
+  }
   return out;
 }

@@ -21,7 +21,7 @@ Ferrari: cars 2 and 3 (display only); paint colors are applied at runtime from `
 | pine_bark | Umbrella pine trunks and limbs | https://polyhaven.com/a/pine_bark | public/textures/pine_bark/ (diff/nor/rough JPG, ≤1024px) |
 | roof_planks | Eaves: rafters, soffit planks, fascia, flower boxes | https://polyhaven.com/a/roof_planks | public/textures/roof_planks/ (diff/nor/rough JPG, ≤1024px) |
 | forrest_ground_01 | Tree beds: soil with pine needles and twigs | https://polyhaven.com/a/forrest_ground_01 | public/textures/forrest_ground_01/ (diff/nor/rough JPG, ≤1024px) |
-| the_sky_is_on_fire | Piazza sunset: environment lighting + sky backdrop | https://polyhaven.com/a/the_sky_is_on_fire | public/hdri/the_sky_is_on_fire_1k.hdr (lighting), the_sky_is_on_fire_bg.jpg (4096×2048 backdrop) |
+| belfast_sunset_puresky | Piazza sunset: environment lighting + sky backdrop (pure sky: no ground, no objects) | https://polyhaven.com/a/belfast_sunset_puresky | public/hdri/belfast_sunset_puresky_1k.hdr (lighting), belfast_sunset_puresky_bg.jpg (4096×2048 backdrop) |
 | sunset_fairway | Test drive track: environment lighting + sky backdrop | https://polyhaven.com/a/sunset_fairway | public/hdri/sunset_fairway_1k.hdr (lighting), sunset_fairway_bg.jpg (4096×2048 backdrop) |
 
 ## Piazza: models, artworks, video

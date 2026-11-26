@@ -5,7 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TREES, type TreeKind } from '@/config/piazza';
-import { FOLIAGE_TILES, foliageAtlasTexture, palmTrunkTexture, rng } from './textures';
+import { cypressCoreTexture, FOLIAGE_TILES, foliageAtlasTexture, palmTrunkTextures, rng } from './textures';
 import { gust } from './Event';
 import { PLASTER_TEXTURES } from './Buildings';
 
@@ -118,9 +118,11 @@ function cypress(P: Parts, x: number, z: number, h: number, r: () => number) {
     pts.push(new THREE.Vector2(Math.max(0.02, profile(t) * 0.82), 0.9 + t * (h - 0.9)));
   }
   const core = new THREE.LatheGeometry(pts, 12);
+  const cuv = core.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < cuv.count; i++) cuv.setXY(i, cuv.getX(i) * 4, cuv.getY(i) * (h / 1.4));
   core.translate(x, 0, z);
   P.core.push(core);
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 160; i++) {
     const t = Math.pow(r(), 0.85);
     const y = 0.9 + t * (h - 1.1);
     const a = r() * Math.PI * 2;
@@ -269,18 +271,18 @@ function palm(P: Parts, x: number, z: number, h: number, r: () => number) {
   knob.scale(1, 0.9, 1);
   knob.translate(topP.x, topP.y + 0.15, topP.z);
   P.palmTrunk.push(knob);
-  const fronds = 18;
-  for (let i = 0; i < fronds + 4; i++) {
+  const fronds = 30;
+  for (let i = 0; i < fronds + 6; i++) {
     const dry = i >= fronds;
     const yaw = (i / fronds) * Math.PI * 2 + r() * 0.3;
     const L = (dry ? 2.2 : 3.0) + r() * 0.8;
     const rise = dry ? -1.2 : 0.4 + r() * 0.9; // initial upward angle
     const segs = 10;
-    const g = new THREE.PlaneGeometry(1.25, L, 1, segs);
+    const g = new THREE.PlaneGeometry(1.5, L, 1, segs);
     const pos = g.attributes.position as THREE.BufferAttribute;
     // bend the strip: arc out and droop toward the tip; slight V-fold across the width
     for (let k = 0; k < pos.count; k++) {
-      const u = pos.getX(k) / 0.625; // −1…1 across
+      const u = pos.getX(k) / 0.75; // −1…1 across
       const t = (L / 2 - pos.getY(k)) / L; // 0 at base … 1 at tip (atlas: base at the bottom of the tile)
       const along = t * L;
       const ang = rise - t * t * (dry ? 0.6 : 2.3);
@@ -393,7 +395,8 @@ export function Trees() {
     const grassTex = grassTexture();
     const grass = new THREE.MeshStandardMaterial({ map: grassTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 1 });
     const atlas = foliageAtlasTexture();
-    const palmTex = palmTrunkTexture();
+    const palmTex = palmTrunkTextures();
+    const coreTex = cypressCoreTexture();
     const uniforms = { uTime: { value: 0 }, uGust: { value: 1 } };
     const leaves = new THREE.MeshStandardMaterial({ map: atlas, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.9 });
     addSway(leaves, uniforms);
@@ -403,12 +406,12 @@ export function Trees() {
     return {
       geos,
       uniforms,
-      tex: [atlas, palmTex, grassTex, ...Object.values(soilMaps), ...Object.values(stoneMaps)],
+      tex: [atlas, palmTex.map, palmTex.normalMap, coreTex, grassTex, ...Object.values(soilMaps), ...Object.values(stoneMaps)],
       mats: {
         bark: new THREE.MeshStandardMaterial({ ...bark, roughness: 1 }),
-        palmTrunk: new THREE.MeshStandardMaterial({ map: palmTex, roughness: 1 }),
+        palmTrunk: new THREE.MeshStandardMaterial({ map: palmTex.map, normalMap: palmTex.normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.95 }),
         leaves,
-        core: new THREE.MeshStandardMaterial({ color: '#1f3320', roughness: 1 }),
+        core: new THREE.MeshStandardMaterial({ map: coreTex, roughness: 1 }),
         pot: new THREE.MeshStandardMaterial({ color: '#b5653f', roughness: 0.85 }),
         // dark garden soil; dressed travertine curb
         soil: new THREE.MeshStandardMaterial({ ...soilMaps, color: '#b9a58c', roughness: 1, normalScale: new THREE.Vector2(1.2, 1.2) }),

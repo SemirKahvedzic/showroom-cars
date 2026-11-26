@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BUNTING, CAFES, CARPET, FLAGPOLES, SQUARE, WIND } from '@/config/piazza';
+import { BRAND, BUNTING, CAFES, CARPET, FLAGPOLES, SQUARE, WIND } from '@/config/piazza';
 import { barrierPanels, PANEL } from './layout';
 import { bannerTexture, carpetTexture, flagTexture, rng } from './textures';
 
@@ -56,23 +56,21 @@ export function Barriers() {
       blue: new THREE.MeshStandardMaterial({ map: tex.blue, roughness: 0.8, side: THREE.DoubleSide }),
       white: new THREE.MeshStandardMaterial({ map: tex.white, roughness: 0.8, side: THREE.DoubleSide }),
       red: new THREE.MeshStandardMaterial({ map: tex.red, roughness: 0.8, side: THREE.DoubleSide }),
+      // short corner panels: plain brand navy (a logo would be squeezed)
+      plain: new THREE.MeshStandardMaterial({ color: BRAND.colors.blue, roughness: 0.8, side: THREE.DoubleSide }),
     };
     const steel = new THREE.MeshStandardMaterial({ color: '#b9bcc0', metalness: 0.9, roughness: 0.35 });
     const banner = new THREE.PlaneGeometry(PANEL - 0.12, BANNER_H);
     banner.translate(0, BANNER_BASE + BANNER_H / 2 + 0.03, 0);
     // frame: two posts + top and bottom rails + feet, merged into one geometry
-    const parts = [
-      new THREE.CylinderGeometry(0.025, 0.025, RAIL_TOP, 6).translate(-PANEL / 2 + 0.04, RAIL_TOP / 2, 0),
-      new THREE.CylinderGeometry(0.025, 0.025, RAIL_TOP, 6).translate(PANEL / 2 - 0.04, RAIL_TOP / 2, 0),
-      new THREE.CylinderGeometry(0.02, 0.02, PANEL - 0.08, 6).rotateZ(Math.PI / 2).translate(0, RAIL_TOP, 0),
-      new THREE.CylinderGeometry(0.02, 0.02, PANEL - 0.08, 6).rotateZ(Math.PI / 2).translate(0, BANNER_BASE, 0),
-      new THREE.BoxGeometry(0.08, 0.04, 0.7).translate(-PANEL / 2 + 0.04, 0.02, 0),
-      new THREE.BoxGeometry(0.08, 0.04, 0.7).translate(PANEL / 2 - 0.04, 0.02, 0),
-    ];
-    const frame = mergeAll(parts);
-    const byKind = { blue: [] as number[], white: [] as number[], red: [] as number[] };
-    panels.forEach((_, i) => byKind[kinds[i % kinds.length]].push(i));
-    return { tex, mats, steel, banner, frame, byKind };
+    const frame = barrierFrame(PANEL);
+    // the short panels of the rounded ring corners get a frame built at their real length (not squeezed)
+    const cornerLen = panels.find((p) => p.len < 1.2)?.len ?? 0.6;
+    const cornerFrame = barrierFrame(cornerLen);
+    const byKind = { blue: [] as number[], white: [] as number[], red: [] as number[], plain: [] as number[] };
+    let n = 0;
+    panels.forEach((p, i) => (p.len < 1.2 ? byKind.plain : byKind[kinds[n++ % kinds.length]]).push(i));
+    return { tex, mats, steel, banner, frame, cornerFrame, cornerLen, byKind };
   }, [panels]);
   useEffect(
     () => () => {
@@ -81,12 +79,16 @@ export function Barriers() {
       res.steel.dispose();
       res.banner.dispose();
       res.frame.dispose();
+      res.cornerFrame.dispose();
     },
     [res],
   );
 
   const frameRef = useRef<THREE.InstancedMesh>(null);
-  const bannerRefs = { blue: useRef<THREE.InstancedMesh>(null), white: useRef<THREE.InstancedMesh>(null), red: useRef<THREE.InstancedMesh>(null) };
+  const cornerFrameRef = useRef<THREE.InstancedMesh>(null);
+  const corner = useMemo(() => panels.map((p, i) => (p.len < 1.2 ? i : -1)).filter((i) => i >= 0), [panels]);
+  const straight = useMemo(() => panels.map((p, i) => (p.len < 1.2 ? -1 : i)).filter((i) => i >= 0), [panels]);
+  const bannerRefs = { blue: useRef<THREE.InstancedMesh>(null), white: useRef<THREE.InstancedMesh>(null), red: useRef<THREE.InstancedMesh>(null), plain: useRef<THREE.InstancedMesh>(null) };
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -96,26 +98,74 @@ export function Barriers() {
       const p = panels[i];
       return m.compose(new THREE.Vector3(p.x, 0, p.z), q.setFromAxisAngle(up, p.yaw), sc.set(p.len / PANEL, 1, 1));
     };
-    panels.forEach((_, i) => frameRef.current!.setMatrixAt(i, at(i)));
+    straight.forEach((i, j) => frameRef.current!.setMatrixAt(j, at(i)));
     frameRef.current!.instanceMatrix.needsUpdate = true;
     frameRef.current!.computeBoundingSphere();
-    for (const k of ['blue', 'white', 'red'] as const) {
+    // corner frames are already at their length: place them without the x stretch
+    corner.forEach((i, j) => {
+      const p = panels[i];
+      cornerFrameRef.current!.setMatrixAt(j, m.compose(new THREE.Vector3(p.x, 0, p.z), q.setFromAxisAngle(up, p.yaw), sc.set(1, 1, 1)));
+    });
+    cornerFrameRef.current!.instanceMatrix.needsUpdate = true;
+    cornerFrameRef.current!.computeBoundingSphere();
+    for (const k of ['blue', 'white', 'red', 'plain'] as const) {
       const mesh = bannerRefs[k].current!;
       res.byKind[k].forEach((i, j) => mesh.setMatrixAt(j, at(i)));
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refs are stable
-  }, [panels, res]);
+  }, [panels, res, corner, straight]);
 
   return (
     <group name="barriers">
-      <instancedMesh ref={frameRef} args={[res.frame, res.steel, panels.length]} castShadow />
-      {(['blue', 'white', 'red'] as const).map((k) => (
+      <instancedMesh ref={frameRef} args={[res.frame, res.steel, straight.length]} castShadow />
+      <instancedMesh ref={cornerFrameRef} args={[res.cornerFrame, res.steel, corner.length]} castShadow />
+      {(['blue', 'white', 'red', 'plain'] as const).map((k) => (
         <instancedMesh key={k} ref={bannerRefs[k]} args={[res.banner, res.mats[k], res.byKind[k].length]} castShadow receiveShadow />
       ))}
     </group>
   );
+}
+
+/**
+ * Crowd-barrier frame of length `len`: one bent steel tube — posts rising from
+ * the feet, turning through rounded top corners into the top rail — plus a
+ * bottom rail welded between the posts, and flat feet.
+ */
+function barrierFrame(len: number) {
+  const TR = 0.024; // tube radius
+  const x = len / 2 - 0.04;
+  const rc = Math.min(0.14, x * 0.45); // bend radius of the top corners
+  const path = new THREE.CurvePath<THREE.Vector3>();
+  const V = (px: number, py: number) => new THREE.Vector3(px, py, 0);
+  const arc = (cx: number, cy: number, a0: number, a1: number) => {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = a0 + ((a1 - a0) * i) / 8;
+      pts.push(V(cx + Math.cos(a) * rc, cy + Math.sin(a) * rc));
+    }
+    return new THREE.CatmullRomCurve3(pts);
+  };
+  path.add(new THREE.LineCurve3(V(-x, 0.04), V(-x, RAIL_TOP - rc)));
+  path.add(arc(-x + rc, RAIL_TOP - rc, Math.PI, Math.PI / 2));
+  path.add(new THREE.LineCurve3(V(-x + rc, RAIL_TOP), V(x - rc, RAIL_TOP)));
+  path.add(arc(x - rc, RAIL_TOP - rc, Math.PI / 2, 0));
+  path.add(new THREE.LineCurve3(V(x, RAIL_TOP - rc), V(x, 0.04)));
+  const tube = new THREE.TubeGeometry(path, 80, TR, 8, false);
+  const parts: THREE.BufferGeometry[] = [
+    tube,
+    new THREE.CylinderGeometry(0.018, 0.018, 2 * x, 8).rotateZ(Math.PI / 2).translate(0, BANNER_BASE, 0),
+    // weld collars where the bottom rail meets the posts
+    new THREE.CylinderGeometry(TR + 0.006, TR + 0.006, 0.05, 8).translate(-x, BANNER_BASE, 0),
+    new THREE.CylinderGeometry(TR + 0.006, TR + 0.006, 0.05, 8).translate(x, BANNER_BASE, 0),
+    // capped tube ends standing on the feet
+    new THREE.CylinderGeometry(TR, TR, 0.03, 8).translate(-x, 0.055, 0),
+    new THREE.CylinderGeometry(TR, TR, 0.03, 8).translate(x, 0.055, 0),
+    new THREE.BoxGeometry(0.08, 0.04, 0.7).translate(-x, 0.02, 0),
+    new THREE.BoxGeometry(0.08, 0.04, 0.7).translate(x, 0.02, 0),
+  ];
+  return mergeAll(parts);
 }
 
 function mergeAll(parts: THREE.BufferGeometry[]) {

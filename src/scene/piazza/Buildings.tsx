@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useTexture } from '@react-three/drei';
 import { buildFacades, generateBuildings, type FacadeMaterialKey } from './facade';
-import { awningTexture, doorTexture, geraniumTexture, shopfrontTexture, shutterTexture } from './textures';
+import { awningTexture, doorTextures, geraniumTexture, shopfrontTexture, shutterTexture } from './textures';
 
 export const ROOF_TEXTURES = {
   map: '/textures/clay_roof_tiles_02/diff.jpg',
@@ -64,7 +64,8 @@ export function Buildings() {
     plankTex.map.colorSpace = THREE.SRGBColorSpace;
     const plaster = new THREE.MeshStandardMaterial({ ...plasterTex, vertexColors: true, roughness: 1, normalScale: new THREE.Vector2(1.3, 1.3) });
     addWeathering(plaster);
-    const textures = { shutter: shutterTexture(), shop: shopfrontTexture(), door: doorTexture(), awning: awningTexture(), flowers: geraniumTexture() };
+    const door = doorTextures();
+    const textures = { shutter: shutterTexture(), shop: shopfrontTexture(), door: door.map, doorNormal: door.normalMap, awning: awningTexture(), flowers: geraniumTexture() };
     const m: Record<FacadeMaterialKey, THREE.Material> = {
       plaster,
       stone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, color: '#ffffff' }),
@@ -72,7 +73,16 @@ export function Buildings() {
       glass: new THREE.MeshStandardMaterial({ color: '#20252b', vertexColors: true, roughness: 0.06, metalness: 0.4, envMapIntensity: 1.6 }),
       shutter: new THREE.MeshStandardMaterial({ map: textures.shutter, vertexColors: true, roughness: 0.75 }),
       shop: new THREE.MeshStandardMaterial({ map: textures.shop, roughness: 0.35, emissive: '#ffffff', emissiveMap: textures.shop, emissiveIntensity: 0.35 }),
-      door: new THREE.MeshStandardMaterial({ map: textures.door, roughness: 0.8 }),
+      // varnished panelled doors (relief from the normal map; paint tint per door)
+      door: new THREE.MeshStandardMaterial({ map: textures.door, normalMap: textures.doorNormal, normalScale: new THREE.Vector2(1.2, 1.2), vertexColors: true, roughness: 0.5 }),
+      doorFrame: new THREE.MeshStandardMaterial({ color: '#3e281a', roughness: 0.55 }),
+      brass: new THREE.MeshStandardMaterial({ color: '#c9a25a', metalness: 1, roughness: 0.28 }),
+      // weathered copper rainwater goods (gutters, downpipes)
+      copper: new THREE.MeshStandardMaterial({ color: '#a8673f', metalness: 1, roughness: 0.42, side: THREE.DoubleSide }),
+      // shop rooms: warm, softly lit surfaces
+      interior: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, emissive: '#5a3a1e', emissiveIntensity: 0.45 }),
+      // shop glass: adds only its reflection (Fresnel: faint head-on, strong at grazing angles) over what is behind
+      shopGlass: new THREE.MeshStandardMaterial({ color: '#000000', metalness: 0, roughness: 0.03, envMapIntensity: 5, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
       wood: new THREE.MeshStandardMaterial({ ...plankTex, color: '#b08a6a', roughness: 1, side: THREE.DoubleSide }),
       metal: new THREE.MeshStandardMaterial({ color: '#232323', roughness: 0.55, metalness: 0.7 }),
       lamp: new THREE.MeshStandardMaterial({ color: '#ffd59a', emissive: '#ffb860', emissiveIntensity: 3, toneMapped: false }),
@@ -98,7 +108,7 @@ export function Buildings() {
           geometry={g}
           material={mats.m[key]}
           // small details don't need to cast into the static shadow map
-          castShadow={key === 'plaster' || key === 'stone' || key === 'roof' || key === 'shutter' || key === 'awning' || key === 'wood'}
+          castShadow={key === 'plaster' || key === 'stone' || key === 'roof' || key === 'shutter' || key === 'awning' || key === 'wood' || key === 'copper'}
           receiveShadow
         />
       ))}

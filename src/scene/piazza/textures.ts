@@ -223,50 +223,90 @@ export function shopfrontTexture() {
   // counter
   g.fillStyle = '#3a271a';
   g.fillRect(0, H * 0.78, W, H * 0.22);
-  // glazing bars and transom
-  g.fillStyle = '#231a13';
-  g.fillRect(0, 0, W, 14);
-  g.fillRect(0, H - 60, W, 60);
-  g.fillRect(0, 0, 14, H);
-  g.fillRect(W - 14, 0, 14, H);
-  g.fillRect(W * 0.66, 0, 12, H);
-  g.fillRect(0, H * 0.27, W, 10);
-  // reflection of the square on the glass
-  const refl = g.createLinearGradient(0, 0, W, H);
-  refl.addColorStop(0, 'rgba(255,240,220,0.16)');
-  refl.addColorStop(0.5, 'rgba(255,240,220,0.02)');
-  refl.addColorStop(1, 'rgba(255,240,220,0.1)');
-  g.fillStyle = refl;
-  g.fillRect(14, 14, W - 28, H - 74);
   return finish(c, { repeat: false });
 }
 
-/** Wooden double door with panels. */
-export function doorTexture() {
-  const W = 256, H = 384;
-  const { c, g } = canvas(W, H);
-  const r = rng(22);
-  g.fillStyle = '#4d3121';
-  g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 160; i++) {
-    g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,220,180,0.05)';
-    g.fillRect(r() * W, 0, 1 + r() * 2, H);
-  }
-  g.strokeStyle = 'rgba(0,0,0,0.5)';
-  g.lineWidth = 4;
-  for (const x0 of [16, W / 2 + 8]) {
-    for (const [y0, h] of [[40, 130], [190, 150]]) {
-      g.strokeRect(x0, y0, W / 2 - 24, h);
-      g.fillStyle = 'rgba(255,220,170,0.06)';
-      g.fillRect(x0 + 4, y0 + 4, W / 2 - 32, 6);
+/**
+ * Panelled double door (two leaves, three raised-and-fielded panels each) in
+ * varnished walnut: wood grain running along stiles, rails and panels, bevelled
+ * panel edges with a cut moulding, the meeting gap between the leaves. Returns a
+ * colour map and a matching normal map (from the relief), aspect ≈ 0.93 (w/h).
+ */
+export function doorTextures() {
+  const W = 512, H = 552;
+  const leafW = W / 2;
+  const stile = 34, rail = 34, mid = 30, bevel = 16;
+  // panel rows inside a leaf (fractions of the height): top, middle (tall), bottom
+  const rows: [number, number][] = [
+    [rail, H * 0.27],
+    [H * 0.27 + mid, H * 0.67],
+    [H * 0.67 + mid, H - rail * 1.6],
+  ];
+  const grainV = (() => {
+    const r = rng(29);
+    const v = Array.from({ length: 128 * 128 }, () => r());
+    const at = (i: number, j: number) => v[(((j % 128) + 128) % 128) * 128 + (((i % 128) + 128) % 128)];
+    return (x: number, y: number) => {
+      const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+      const u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy);
+      return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - w) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * w;
+    };
+  })();
+  const height = new Float32Array(W * H);
+  const along = new Uint8Array(W * H); // 1 = horizontal grain (rails)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const lx = x % leafW;
+      let h = 0.5;
+      let horiz = 0;
+      const inX = lx > stile && lx < leafW - stile;
+      for (const [y0, y1] of rows) {
+        if (!inX || y < y0 || y > y1) continue;
+        // distance to the panel edge → bevel ramp up to the raised field
+        const d = Math.min(lx - stile, leafW - stile - lx, y - y0, y1 - y);
+        h = d < 3 ? 0.28 : d < 3 + bevel ? 0.36 + 0.3 * ((d - 3) / bevel) : 0.66;
+      }
+      // rails between and around the panels carry horizontal grain
+      if (inX && !rows.some(([y0, y1]) => y >= y0 && y <= y1)) horiz = 1;
+      // meeting gap between the two leaves, and a fine line around the leaf
+      if (Math.abs(x - leafW) < 2.5) h = 0.05;
+      if (lx < 2 || lx > leafW - 2 || y < 2 || y > H - 3) h = 0.2;
+      height[y * W + x] = h;
+      along[y * W + x] = horiz;
     }
   }
-  g.fillStyle = '#1a120c';
-  g.fillRect(W / 2 - 2, 0, 4, H);
-  g.fillStyle = '#c8a45a';
-  g.fillRect(W / 2 - 16, H * 0.55, 8, 20);
-  g.fillRect(W / 2 + 8, H * 0.55, 8, 20);
-  return finish(c, { repeat: false });
+  const { c, g } = canvas(W, H);
+  const img = g.createImageData(W, H);
+  const n = canvas(W, H);
+  const nimg = n.g.createImageData(W, H);
+  const Hh = (x: number, y: number) => height[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      const horiz = along[i] === 1;
+      // grain: stretched noise along the board, plus fine pores
+      const gx = horiz ? y / 3 : x / 3, gy = horiz ? x / 60 : y / 60;
+      const grain = grainV(gx, gy) * 0.6 + grainV(gx * 2.7, gy * 2.7) * 0.25 + grainV(gx * 9, gy * 9) * 0.15;
+      const ring = Math.sin(grain * 18) * 0.5 + 0.5;
+      const h = height[i];
+      const shade = 0.55 + 0.45 * Math.min(1, h / 0.66);
+      const k = (0.72 + ring * 0.28) * shade;
+      img.data[i * 4] = 112 * k;
+      img.data[i * 4 + 1] = 72 * k;
+      img.data[i * 4 + 2] = 44 * k;
+      img.data[i * 4 + 3] = 255;
+      const dx = (Hh(x + 1, y) - Hh(x - 1, y)) * 9 + (grainV(gx * 9 + 0.5, gy * 9) - 0.5) * 0.15;
+      const dy = (Hh(x, y + 1) - Hh(x, y - 1)) * 9;
+      const l = Math.hypot(dx, dy, 1);
+      nimg.data[i * 4] = (-dx / l * 0.5 + 0.5) * 255;
+      nimg.data[i * 4 + 1] = (dy / l * 0.5 + 0.5) * 255;
+      nimg.data[i * 4 + 2] = (1 / l * 0.5 + 0.5) * 255;
+      nimg.data[i * 4 + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  n.g.putImageData(nimg, 0, 0);
+  return { map: finish(c, { repeat: false }), normalMap: finish(n.c, { repeat: false, srgb: false }) };
 }
 
 /** Striped canvas awning. */
@@ -572,60 +612,200 @@ export function foliageAtlasTexture() {
     }
   }
 
-  // 3 — palm frond: central rachis along v, leaflets angled out and slightly down
+  // 3 — palm frond: tapered rachis along v (tip at the top), stiff lance-shaped
+  // leaflets in a V to both sides, pointing toward the tip; dry tips here and there
   {
     const x0 = T * 3;
     const cx = x0 + T / 2;
-    for (let y = 8; y < T - 4; y += 5) {
+    const leaflet = (bx: number, by: number, ang: number, len: number, w: number, hue: number, light: number, dry: boolean) => {
+      g.save();
+      g.translate(bx, by);
+      g.rotate(ang);
+      const grad = g.createLinearGradient(0, 0, len, 0);
+      grad.addColorStop(0, `hsl(${hue}, 42%, ${light * 0.75}%)`);
+      grad.addColorStop(0.55, `hsl(${hue}, 46%, ${light}%)`);
+      grad.addColorStop(0.92, dry ? 'hsl(45, 38%, 48%)' : `hsl(${hue - 6}, 44%, ${light * 1.12}%)`);
+      grad.addColorStop(1, dry ? 'hsl(38, 35%, 40%)' : `hsl(${hue - 8}, 40%, ${light * 1.05}%)`);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(0, -w * 0.25);
+      g.quadraticCurveTo(len * 0.3, -w, len, 0);
+      g.quadraticCurveTo(len * 0.3, w * 0.8, 0, w * 0.25);
+      g.closePath();
+      g.fill();
+      // midrib: a thin light crease catching the sun
+      g.strokeStyle = 'rgba(232, 238, 180, 0.32)';
+      g.lineWidth = 0.9;
+      g.beginPath();
+      g.moveTo(1, 0);
+      g.lineTo(len * 0.92, 0);
+      g.stroke();
+      g.restore();
+    };
+    for (let y = 10; y < T - 26; y += 3.1) {
       const t = y / T; // 0 = tip, 1 = base
-      const len = (T * 0.46) * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.95)) * (0.85 + r() * 0.2);
+      const len = T * 0.47 * Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.95)) * (0.86 + r() * 0.22);
+      const rw = 1.5 + 4.5 * t; // rachis half-width at this point
       for (const s of [-1, 1]) {
-        const ang = s * (0.55 + r() * 0.2);
-        g.strokeStyle = r() < 0.15 ? '#8d8a45' : r() < 0.55 ? '#4d6f2c' : '#3b5a22';
-        g.lineWidth = 3.2;
-        g.beginPath();
-        g.moveTo(cx, y);
-        g.quadraticCurveTo(cx + Math.sin(ang) * len * 0.5, y + len * 0.25, cx + Math.sin(ang) * len, y + len * 0.55);
-        g.stroke();
+        const tilt = 0.42 + r() * 0.3 + (1 - t) * 0.15; // closer to the rachis toward the tip
+        const ang = s > 0 ? -tilt : Math.PI + tilt;
+        const w = 3.2 + r() * 2.2;
+        const hue = 84 + r() * 18;
+        const light = 27 + r() * 15;
+        leaflet(cx + s * rw, y + (r() - 0.5) * 2, ang, len, w, hue, light, r() < 0.1);
       }
     }
-    g.strokeStyle = '#8a7a4a';
-    g.lineWidth = 6;
+    // spines near the base (Canary palms have sharp, short leaflets there)
+    for (let y = T - 26; y < T - 4; y += 4) {
+      for (const s of [-1, 1]) leaflet(cx + s * 5, y, s > 0 ? -0.6 : Math.PI + 0.6, 18 + r() * 10, 2, 60, 40, false);
+    }
+    // rachis: tapered, yellow-green with a light upper ridge
+    const grad = g.createLinearGradient(cx - 6, 0, cx + 6, 0);
+    grad.addColorStop(0, '#6f6a3a');
+    grad.addColorStop(0.45, '#b4ad6c');
+    grad.addColorStop(1, '#5e5a32');
+    g.fillStyle = grad;
     g.beginPath();
-    g.moveTo(cx, 0);
-    g.lineTo(cx, T);
-    g.stroke();
+    g.moveTo(cx - 1, 0);
+    g.lineTo(cx + 1, 0);
+    g.lineTo(cx + 6, T);
+    g.lineTo(cx - 6, T);
+    g.closePath();
+    g.fill();
   }
   return finish(c, { repeat: false });
 }
 
-/** Palm trunk: stacked leaf-base scars (diamond pattern), tileable. */
-export function palmTrunkTexture() {
-  const W = 256, H = 256;
-  const { c, g } = canvas(W, H);
+/** Smooth tileable value noise on an integer lattice of period `per` (cells). */
+function tileNoise(seed: number, per: number) {
+  const r = rng(seed);
+  const v = Array.from({ length: per * per }, () => r());
+  const at = (i: number, j: number) => v[((((j % per) + per) % per) * per) + (((i % per) + per) % per)];
+  return (x: number, y: number) => {
+    const i = Math.floor(x), j = Math.floor(y);
+    const fx = x - i, fy = y - j;
+    const u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy);
+    return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - w) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * w;
+  };
+}
+
+/**
+ * Canary-palm trunk: overlapping leaf-base scars (wider than tall, in a staggered
+ * lattice), each a raised pad with a hard, shadowed lower lip; fibrous streaks
+ * and per-scar tint variation. Returns a colour map and a matching normal map
+ * (from the height field), both tileable.
+ */
+export function palmTrunkTextures() {
+  const S = 512;
+  const COLS = 4, ROWS = 8;
+  const cw = S / COLS, ch = S / ROWS;
   const r = rng(66);
-  g.fillStyle = '#7a6248';
-  g.fillRect(0, 0, W, H);
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 5; col++) {
-      const x = col * (W / 4) + (row % 2) * (W / 8);
-      const y = row * (H / 8);
-      g.fillStyle = `rgb(${95 + r() * 30},${76 + r() * 24},${55 + r() * 20})`;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + W / 8, y + H / 16);
-      g.lineTo(x, y + H / 8);
-      g.lineTo(x - W / 8, y + H / 16);
-      g.closePath();
-      g.fill();
-      g.strokeStyle = 'rgba(40,28,18,0.6)';
-      g.lineWidth = 3;
-      g.stroke();
+  const tint = Array.from({ length: COLS * ROWS }, () => [r(), r(), r()]);
+  const fib = tileNoise(71, 64);
+  const blot = tileNoise(73, 8);
+  const height = new Float32Array(S * S);
+  const cell = new Int32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      let best = 1e9, bh = 0, bc = 0;
+      const row0 = Math.floor(y / ch);
+      for (let dr = -1; dr <= 1; dr++) {
+        const row = row0 + dr;
+        const off = (((row % 2) + 2) % 2) * (cw / 2);
+        const col0 = Math.round((x - off) / cw);
+        for (let dc = -1; dc <= 1; dc++) {
+          const col = col0 + dc;
+          const cx = col * cw + off, cy = row * ch + ch / 2;
+          let dx = x - cx;
+          const dy = y - cy;
+          dx -= Math.round(dx / S) * S;
+          // diamond metric → rhombic scars; the pad's lower edge (dy > 0) is the overhanging lip
+          const d = Math.abs(dx) / (cw * 0.62) + Math.abs(dy) / (ch * 0.78);
+          if (d < best) {
+            best = d;
+            const v = dy / (ch / 2); // −1 top … +1 lip
+            bh = Math.pow(Math.max(0, 1 - d), 0.55) * (0.55 + 0.45 * Math.min(1, Math.max(0, (v + 0.9) / 1.4)));
+            bc = (((row % ROWS) + ROWS) % ROWS) * COLS + (((col % COLS) + COLS) % COLS);
+          }
+        }
+      }
+      const f = fib(x / 8, y / 24) * 0.12 + fib(x / 3, y / 40) * 0.06;
+      height[y * S + x] = bh + f;
+      cell[y * S + x] = bc;
     }
   }
-  for (let i = 0; i < 2500; i++) {
-    g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,240,210,0.06)';
-    g.fillRect(r() * W, r() * H, 2, 1);
+  const { c, g } = canvas(S, S);
+  const img = g.createImageData(S, S);
+  const nrm = canvas(S, S);
+  const nimg = nrm.g.createImageData(S, S);
+  const H = (x: number, y: number) => height[(((y + S) % S) * S) + ((x + S) % S)];
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = y * S + x;
+      const h = height[i];
+      const t = tint[cell[i]];
+      const b = blot(x / 64, y / 64);
+      // grey-brown fibre in the pads, dark fibrous gaps between them, a little moss-olive in places
+      const lit = Math.min(1, Math.max(0, h));
+      // one brightness per scar (no hue shifts), slightly warmer or cooler
+      const k = 0.85 + t[0] * 0.3, warm = (t[1] - 0.5) * 8;
+      const base = [(98 + warm) * k, 84 * k, (66 - warm) * k];
+      const grey = 0.35 + 0.4 * b;
+      let R = base[0] * (0.35 + 0.85 * lit), G = base[1] * (0.35 + 0.85 * lit), B = base[2] * (0.35 + 0.85 * lit);
+      R = R * (1 - grey * 0.25) + 110 * grey * 0.25 * lit;
+      G = G * (1 - grey * 0.25) + 104 * grey * 0.25 * lit;
+      B = B * (1 - grey * 0.25) + 92 * grey * 0.25 * lit;
+      const fibre = fib(x / 2, y / 30);
+      R *= 0.85 + fibre * 0.3;
+      G *= 0.85 + fibre * 0.3;
+      B *= 0.85 + fibre * 0.3;
+      img.data[i * 4] = R;
+      img.data[i * 4 + 1] = G;
+      img.data[i * 4 + 2] = B;
+      img.data[i * 4 + 3] = 255;
+      const dx = (H(x + 1, y) - H(x - 1, y)) * 3.2;
+      const dy = (H(x, y + 1) - H(x, y - 1)) * 3.2;
+      const l = Math.hypot(dx, dy, 1);
+      nimg.data[i * 4] = (-dx / l * 0.5 + 0.5) * 255;
+      nimg.data[i * 4 + 1] = (dy / l * 0.5 + 0.5) * 255; // canvas y runs down = −v
+      nimg.data[i * 4 + 2] = (1 / l * 0.5 + 0.5) * 255;
+      nimg.data[i * 4 + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  nrm.g.putImageData(nimg, 0, 0);
+  return { map: finish(c), normalMap: finish(nrm.c, { srgb: false }) };
+}
+
+/**
+ * Opaque, tileable cypress foliage for the solid core of the column: dense
+ * overlapping fan-shaped sprays of scale leaves in dark greens, so the gaps
+ * between the foliage cards read as more foliage instead of a smooth surface.
+ */
+export function cypressCoreTexture() {
+  const S = 256;
+  const { c, g } = canvas(S, S);
+  const r = rng(808);
+  g.fillStyle = '#14200f';
+  g.fillRect(0, 0, S, S);
+  g.lineCap = 'round';
+  for (let i = 0; i < 900; i++) {
+    const cx = r() * S, cy = r() * S;
+    const a = -Math.PI / 2 + (r() - 0.5) * 1.4;
+    const lit = r();
+    const col = lit > 0.82 ? '#4c6a35' : lit > 0.5 ? '#2f4a24' : lit > 0.2 ? '#22381b' : '#182915';
+    for (let k = 0; k < 5; k++) {
+      const aa = a + (k - 2) * 0.2;
+      const len = 8 + r() * 10;
+      g.strokeStyle = col;
+      g.lineWidth = 2.2;
+      for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
+        g.beginPath();
+        g.moveTo(cx + ox, cy + oy);
+        g.lineTo(cx + ox + Math.cos(aa) * len, cy + oy + Math.sin(aa) * len);
+        g.stroke();
+      }
+    }
   }
   return finish(c);
 }

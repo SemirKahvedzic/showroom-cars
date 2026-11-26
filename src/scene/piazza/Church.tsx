@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { useTexture } from '@react-three/drei';
 import { CHURCH, SQUARE } from '@/config/piazza';
 import { arcadeShape, archHole, Bucket, extrude, mat4, meterBox, rectPath } from './facade';
-import { clockFaceTexture, doorTexture, marbleBandsTexture, stainedGlassTexture } from './textures';
+import { clockFaceTexture, doorTextures, marbleBandsTexture, stainedGlassTexture } from './textures';
 import { PLASTER_TEXTURES, ROOF_TEXTURES } from './Buildings';
 
 /** metres per repeat of the marble banding (one white + one grey course) */
@@ -284,7 +284,7 @@ export function Church() {
   const res = useMemo(() => {
     const bands = marbleBandsTexture();
     bands.repeat.set(1 / 2.2, 1 / BAND);
-    const door = doorTexture();
+    const door = doorTextures();
     const clock = clockFaceTexture();
     const stained = stainedGlassTexture();
     const church = buildChurch();
@@ -293,12 +293,12 @@ export function Church() {
     return {
       church,
       towers,
-      tex: [bands, door, clock, stained],
+      tex: [bands, door.map, door.normalMap, clock, stained],
       mats: {
         marble: new THREE.MeshStandardMaterial({ map: bands, roughness: 0.55 }),
         white: new THREE.MeshStandardMaterial({ color: '#ede8dc', roughness: 0.5 }),
         dark: new THREE.MeshStandardMaterial({ color: '#191512', roughness: 0.9 }),
-        door: new THREE.MeshStandardMaterial({ map: door, roughness: 0.8 }),
+        door: new THREE.MeshStandardMaterial({ map: door.map, normalMap: door.normalMap, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.5 }),
         glass: new THREE.MeshStandardMaterial({ color: '#3b2a3a', emissive: '#ffb070', emissiveIntensity: 0.25, roughness: 0.1, metalness: 0.3 }),
         bronze: new THREE.MeshStandardMaterial({ color: '#7a5a32', metalness: 0.9, roughness: 0.35 }),
         // warm cathedral glass lit from inside (soft glow at dusk)

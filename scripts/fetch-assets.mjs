@@ -20,7 +20,7 @@ const TEXTURES = [
   { id: 'forrest_ground_01', role: 'Tree beds: soil with pine needles and twigs', size: 1024 },
 ];
 const HDRIS = [
-  { id: 'the_sky_is_on_fire', role: 'Piazza sunset: environment lighting + sky backdrop' },
+  { id: 'belfast_sunset_puresky', role: 'Piazza sunset: environment lighting + sky backdrop (pure sky: no ground, no objects)' },
   { id: 'sunset_fairway', role: 'Test drive track: environment lighting + sky backdrop' },
 ];
 

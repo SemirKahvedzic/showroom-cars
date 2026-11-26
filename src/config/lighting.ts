@@ -64,24 +64,28 @@ export const GOLDEN_HOUR: LightingPreset = {
 };
 
 /**
- * Open-air piazza at sunset (default). Sky: Poly Haven "the_sky_is_on_fire" — the
- * same HDRI the Vallemira scene uses. Interior-only fields are unused here.
+ * Open-air piazza at sunset (default). Sky: Poly Haven "belfast_sunset_puresky" — a
+ * pure sky (no ground, no objects), pink-grey clouds with the sun on the horizon.
+ * The sun keeps its world azimuth/elevation (shadows unchanged); the panorama is
+ * rotated so its glow sits behind it. Interior-only fields are unused here.
  */
 export const PIAZZA_SUNSET: LightingPreset = {
   id: 'piazza-sunset',
   label: 'Piazza Sunset',
   sky: {
-    hdri: '/hdri/the_sky_is_on_fire_1k.hdr',
-    backdrop: '/hdri/the_sky_is_on_fire_bg.jpg',
-    sunUV: [0.655, 0.47],
+    hdri: '/hdri/belfast_sunset_puresky_1k.hdr',
+    backdrop: '/hdri/belfast_sunset_puresky_bg.jpg',
+    // u: the sun's peak in the HDR (0.605); v kept a little above the horizon for long, soft shadows
+    sunUV: [0.605, 0.47],
     sunAzimuthDeg: -128,
     backgroundIntensity: 1.0,
-    environmentIntensity: 1.25,
-    hazeColor: '#b9918e',
+    // this sky's upper hemisphere is ~1.64× brighter than the previous HDRI: scaled to keep the same ambient level
+    environmentIntensity: 0.76,
+    hazeColor: '#ad9aa6', // lilac-warm, like the horizon band of this sky
     skyReflectionIntensity: 1,
   },
-  sun: { color: '#ffbe88', intensity: 3.6, shadowMapSize: 4096 },
-  hemisphere: { sky: '#f6d6c4', ground: '#7a6450', intensity: 0.9 },
+  sun: { color: '#ffc896', intensity: 3.6, shadowMapSize: 4096 },
+  hemisphere: { sky: '#eedad8', ground: '#7a6450', intensity: 0.9 },
   led: { color: '#ffd29c', intensity: 5 },
   carSpot: { color: '#fff1de', intensity: 0, angle: 0.6, penumbra: 0.7 },
   lamps: { color: '#ffb466', intensity: 1.2 },

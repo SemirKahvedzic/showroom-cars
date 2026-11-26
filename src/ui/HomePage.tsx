@@ -8,8 +8,8 @@ import { GUIDE } from '@/config/guide';
 
 /** Heavy showroom assets, fetched in the background while the visitor is on the homepage. */
 const PREFETCH = [
-  '/hdri/the_sky_is_on_fire_1k.hdr',
-  '/hdri/the_sky_is_on_fire_bg.jpg',
+  '/hdri/belfast_sunset_puresky_1k.hdr',
+  '/hdri/belfast_sunset_puresky_bg.jpg',
   '/textures/cobblestone_pavement/diff.jpg',
   '/textures/plastered_wall_03/diff.jpg',
   '/models/carconcept.glb',

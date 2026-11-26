@@ -447,13 +447,6 @@ function ArtPanel({ id }: { id: string }) {
           </div>
         ))}
       </dl>
-      <p className="mt-5 border-t border-white/10 pt-3 text-[11px] text-white/45">
-        3D scan:{' '}
-        <a href={piece.source.href} target="_blank" rel="noreferrer" className="text-white/70 underline decoration-white/30 hover:text-white">
-          {piece.source.name}
-        </a>{' '}
-        by {piece.source.author} ({piece.source.license})
-      </p>
     </aside>
   );
 }

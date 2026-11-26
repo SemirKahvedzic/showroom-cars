@@ -1,5 +1,6 @@
 import { BOUNDS, CAR_COLLIDER_RADIUS } from '@/config/showroom';
-import { STAGE } from '@/config/piazza';
+import { BARRIER_RING, STAGE } from '@/config/piazza';
+import { CORNER_R } from '@/scene/piazza/layout';
 import { ART_COLLIDER_RADIUS, ART_PIECES, EASEL_COLLIDER_RADIUS, PAINTINGS } from '@/config/gallery';
 import { NPC_COLLIDER_RADIUS, NPCS } from '@/config/npcs';
 import { VEHICLES } from '@/config/vehicles';
@@ -69,6 +70,19 @@ export function resolveCollisions(p: { x: number; z: number }, radius: number, c
     }
     p.x = Math.max(BOUNDS.minX + radius + 0.12, Math.min(BOUNDS.maxX - radius - WALL_MARGIN, p.x));
     p.z = Math.max(BOUNDS.minZ + radius + 0.12, Math.min(BOUNDS.maxZ - radius - WALL_MARGIN, p.z));
+    // rounded barrier corners: stay inside the arc as well
+    const { minX, maxX, minZ, maxZ } = BARRIER_RING;
+    const cx = p.x > 0 ? maxX - CORNER_R : minX + CORNER_R;
+    const cz = p.z > 0 ? maxZ - CORNER_R : minZ + CORNER_R;
+    if ((p.x > 0 ? p.x > cx : p.x < cx) && (p.z > 0 ? p.z > cz : p.z < cz)) {
+      const keep = CORNER_R - (BARRIER_RING.maxX - BOUNDS.maxX) - radius - 0.12;
+      const dx = p.x - cx, dz = p.z - cz;
+      const d = Math.hypot(dx, dz);
+      if (d > keep) {
+        p.x = cx + (dx / d) * keep;
+        p.z = cz + (dz / d) * keep;
+      }
+    }
   }
   return p;
 }

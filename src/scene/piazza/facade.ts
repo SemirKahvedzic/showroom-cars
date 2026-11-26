@@ -29,6 +29,11 @@ export type FacadeMaterialKey =
   | 'shutter'
   | 'shop'
   | 'door'
+  | 'doorFrame'
+  | 'interior'
+  | 'shopGlass'
+  | 'brass'
+  | 'copper'
   | 'wood'
   | 'metal'
   | 'lamp'
@@ -172,6 +177,259 @@ function planeUV(w: number, h: number, u: number, v: number) {
 }
 
 /** Builds every building into per-material merged geometries (world space). */
+/** Door paint / stain variations (multiplied over the walnut texture). */
+const DOOR_TINTS = ['#ffffff', '#a9bca6', '#d6bca0', '#9fb0c6', '#c79a8a'].map((c) => new THREE.Color(c));
+
+/** Box without its +Z (front) face — the massing behind the facade, so arch openings can show depth. */
+function noFront(g: THREE.BufferGeometry) {
+  const idx = Array.from(g.index!.array);
+  const front = g.groups[4];
+  g.setIndex(idx.filter((_, i) => i < front.start || i >= front.start + front.count));
+  g.clearGroups();
+  return g;
+}
+
+type At = (x: number, y: number, z: number, ry?: number, rx?: number) => THREE.Matrix4;
+
+/**
+ * What fills a ground-floor arch, set in the wall reveal:
+ *  - door: a panelled double door (relief texture) in a wooden frame with brass
+ *    knobs, a stone threshold, and a glazed fanlight with a sunburst iron grille
+ *    in the arch above (a dark entrance hall behind it);
+ *  - shop: a lit room ~0.75 m deep (goods on the back wall, side walls, floor,
+ *    ceiling) behind real glazing — dark bronze frame, kick panel, transom,
+ *    mullion, fanlight ring — and a reflective glass pane.
+ */
+function archFill(B: Bucket<FacadeMaterialKey>, at: At, kind: 'door' | 'shop', cx: number, aw: number, spring: number, archTop: number, stone: THREE.Color, tint: number) {
+  const front = -REVEAL; // inner face of the wall
+  if (kind === 'door') {
+    const z = front + 0.06;
+    const dh = spring - 0.1;
+    B.add('interior', new THREE.PlaneGeometry(aw, archTop - spring + 0.3), at(cx, (spring + archTop) / 2, front - 0.6), new THREE.Color(0.1, 0.08, 0.06));
+    B.add('stone', new THREE.BoxGeometry(aw + 0.04, 0.1, REVEAL + 0.06), at(cx, 0.05, front / 2), stone);
+    B.add('door', new THREE.PlaneGeometry(aw - 0.16, dh - 0.02), at(cx, 0.1 + dh / 2, z), DOOR_TINTS[tint % DOOR_TINTS.length]);
+    for (const s of [-1, 1]) B.add('doorFrame', new THREE.BoxGeometry(0.09, spring, 0.14), at(cx + s * (aw / 2 - 0.045), spring / 2, z + 0.01));
+    B.add('doorFrame', new THREE.BoxGeometry(aw, 0.11, 0.14), at(cx, spring + 0.0, z + 0.01));
+    // fanlight: glass and a sunburst grille
+    const fr = aw / 2;
+    B.add('shopGlass', new THREE.CircleGeometry(fr, 32, 0, Math.PI), at(cx, spring + 0.05, z - 0.01));
+    for (let i = 1; i < 8; i++) {
+      const a = (i / 8) * Math.PI;
+      const bar = new THREE.BoxGeometry(0.022, fr - 0.04, 0.022).translate(0, (fr - 0.04) / 2, 0).rotateZ(a - Math.PI / 2);
+      B.add('metal', bar, at(cx, spring + 0.05, z));
+    }
+    B.add('metal', new THREE.TorusGeometry(aw * 0.17, 0.02, 5, 18, Math.PI), at(cx, spring + 0.05, z));
+    B.add('metal', new THREE.TorusGeometry(fr - 0.03, 0.028, 5, 36, Math.PI), at(cx, spring + 0.05, z));
+    // brass knobs on back plates, at the meeting stiles
+    for (const s of [-1, 1]) {
+      B.add('brass', new THREE.BoxGeometry(0.06, 0.24, 0.012), at(cx + s * 0.14, 1.1, z + 0.008));
+      B.add('brass', new THREE.SphereGeometry(0.038, 12, 8), at(cx + s * 0.14, 1.1, z + 0.06));
+      B.add('brass', new THREE.CylinderGeometry(0.014, 0.014, 0.05, 8).rotateX(Math.PI / 2), at(cx + s * 0.14, 1.1, z + 0.03));
+    }
+  } else {
+    const depth = 0.75;
+    const back = front - depth;
+    const gz = front + 0.08;
+    // the room
+    B.add('shop', new THREE.PlaneGeometry(aw, archTop), at(cx, archTop / 2, back));
+    const wallC = new THREE.Color('#c9a27a'), floorC = new THREE.Color('#6a4a34'), ceilC = new THREE.Color('#e9d3b2');
+    B.add('interior', new THREE.PlaneGeometry(depth, archTop), at(cx - aw / 2, archTop / 2, back + depth / 2, Math.PI / 2), wallC);
+    B.add('interior', new THREE.PlaneGeometry(depth, archTop), at(cx + aw / 2, archTop / 2, back + depth / 2, -Math.PI / 2), wallC);
+    B.add('interior', new THREE.PlaneGeometry(aw, depth), at(cx, 0.01, back + depth / 2, 0, -Math.PI / 2), floorC);
+    B.add('interior', new THREE.PlaneGeometry(aw, depth), at(cx, archTop, back + depth / 2, 0, Math.PI / 2), ceilC);
+    // glazing frame (dark bronze)
+    B.add('metal', new THREE.BoxGeometry(aw, 0.45, 0.07), at(cx, 0.225, gz));
+    for (const s of [-1, 1]) B.add('metal', new THREE.BoxGeometry(0.07, spring, 0.09), at(cx + s * (aw / 2 - 0.035), spring / 2, gz));
+    B.add('metal', new THREE.BoxGeometry(aw, 0.07, 0.09), at(cx, spring, gz));
+    B.add('metal', new THREE.BoxGeometry(0.05, spring - 0.45, 0.07), at(cx + aw * 0.17, (spring + 0.45) / 2, gz));
+    B.add('metal', new THREE.TorusGeometry(aw / 2 - 0.035, 0.035, 5, 36, Math.PI), at(cx, spring, gz));
+    // glass in front of it all (reflections only — see the shopGlass material)
+    B.add('shopGlass', new THREE.PlaneGeometry(aw, archTop), at(cx, archTop / 2, gz - 0.015));
+  }
+}
+
+/** Cylinder of radius `rad` between two points (local building coordinates). */
+function pipe(a: THREE.Vector3, b: THREE.Vector3, rad: number, seg = 12) {
+  const d = b.clone().sub(a);
+  const g = new THREE.CylinderGeometry(rad, rad, d.length(), seg, 1, true);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+  return g;
+}
+
+/**
+ * Rainwater goods in copper, as on Tuscan houses: a half-round gutter hung on
+ * brackets along the eave edge with end caps; an outlet dropping in front of the
+ * cornice, a swan neck back to the wall, the downpipe held by collars, and a
+ * heavier cast boot at the foot.
+ */
+function buildRainwater(B: Bucket<FacadeMaterialKey>, at: At, w: number, h: number, roofY: number, eave: number, px: number) {
+  const GR = 0.075; // gutter radius
+  const gz = eave + 0.02;
+  const gy = roofY - 0.06;
+  const len = w + 0.8;
+  // half-round channel (open at the top) + a rolled front bead, end caps
+  const channel = new THREE.CylinderGeometry(GR, GR, len, 14, 1, true, Math.PI / 2, Math.PI).rotateZ(Math.PI / 2);
+  B.add('copper', channel, at(0, gy, gz));
+  B.add('copper', new THREE.CylinderGeometry(0.014, 0.014, len, 6).rotateZ(Math.PI / 2), at(0, gy, gz + GR));
+  for (const sx of [-1, 1]) B.add('copper', new THREE.CircleGeometry(GR, 14, Math.PI, Math.PI), at((sx * len) / 2, gy, gz, (sx * Math.PI) / 2));
+  // brackets every ~0.9 m
+  const n = Math.max(2, Math.round(len / 0.9));
+  for (let i = 0; i <= n; i++) {
+    const x = -len / 2 + 0.1 + ((len - 0.2) * i) / n;
+    B.add('copper', new THREE.TorusGeometry(GR + 0.008, 0.008, 4, 10, Math.PI).rotateZ(Math.PI).rotateY(Math.PI / 2), at(x, gy, gz));
+  }
+  // outlet: down in front of the cornice, swan neck to the wall, downpipe to the ground
+  const PR = 0.058;
+  const wallZ = 0.2; // pipe axis: its front half stays proud of the string course it passes through
+  const yNeck = h - 0.25; // below the cornice
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const top = v(px, gy - GR * 0.6, gz);
+  const bend1 = v(px, yNeck, gz);
+  const bend2 = v(px, yNeck - 0.55, wallZ);
+  const boot = 1.4; // cast boot height at the foot
+  B.add('copper', pipe(top, bend1, PR), at(0, 0, 0));
+  B.add('copper', pipe(bend1, bend2, PR), at(0, 0, 0));
+  B.add('copper', pipe(bend2, v(px, boot, wallZ), PR), at(0, 0, 0));
+  // rounded joints at the bends
+  for (const j of [bend1, bend2]) B.add('copper', new THREE.SphereGeometry(PR, 12, 8), at(j.x, j.y, j.z));
+  // where the pipe passes through the stone string course above the ground floor:
+  // a copper sleeve with a flashing collar on top and a ring underneath
+  B.add('copper', new THREE.CylinderGeometry(PR + 0.012, PR + 0.012, 0.26, 12), at(px, GROUND, wallZ));
+  B.add('copper', new THREE.CylinderGeometry(PR + 0.012, PR + 0.05, 0.035, 14), at(px, GROUND + 0.118, wallZ));
+  B.add('copper', new THREE.CylinderGeometry(PR + 0.03, PR + 0.03, 0.03, 14), at(px, GROUND - 0.115, wallZ));
+  // socket rings and wall collars every ~1.8 m
+  for (let y = bend2.y - 0.4; y > boot + 0.3; y -= 1.8) {
+    B.add('copper', new THREE.CylinderGeometry(PR + 0.012, PR + 0.012, 0.07, 12), at(px, y, wallZ));
+    B.add('metal', new THREE.TorusGeometry(PR + 0.016, 0.01, 4, 14).rotateX(Math.PI / 2), at(px, y - 0.12, wallZ));
+    B.add('metal', new THREE.BoxGeometry(0.02, 0.02, wallZ - PR), at(px, y - 0.12, (wallZ - PR) / 2)); // bracket from the wall to the collar
+  }
+  // cast-iron boot, slightly wider, with a kicked-out shoe at the paving
+  B.add('metal', new THREE.CylinderGeometry(PR + 0.012, PR + 0.018, boot - 0.12, 12), at(px, (boot - 0.12) / 2 + 0.12, wallZ));
+  B.add('metal', new THREE.CylinderGeometry(PR + 0.02, PR + 0.02, 0.06, 12), at(px, boot, wallZ));
+  B.add('metal', pipe(v(px, 0.16, wallZ), v(px, 0.05, wallZ + 0.16), PR + 0.015), at(0, 0, 0));
+}
+
+/**
+ * Shop awning (tenda a bracci): striped canvas sloping out from a roller box on
+ * the wall, sagging a little between the side arms, a scalloped valance along
+ * the front bar, and the folding arms that hold it.
+ */
+function awning(B: Bucket<FacadeMaterialKey>, at: At, cx: number, W: number, yTop: number) {
+  const z0 = 0.12, z1 = 1.25;
+  const y0 = yTop, y1 = yTop - 0.6;
+  const STRIPES = 2; // texture repeats across (8 stripes each)
+  const nx = 16, ny = 8;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= ny; j++) {
+    const t = j / ny;
+    for (let i = 0; i <= nx; i++) {
+      const s = i / nx;
+      const x = -W / 2 + W * s;
+      // belly between the arms (deepest mid-span, mid-slope)
+      const sag = 0.06 * Math.sin(Math.PI * t) * (0.6 + 0.4 * Math.sin(Math.PI * s));
+      pos.push(cx + x, y0 + (y1 - y0) * t - sag, z0 + (z1 - z0) * t);
+      uv.push(s * STRIPES, 1 - t);
+    }
+  }
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  const canvasGeo = new THREE.BufferGeometry();
+  canvasGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  canvasGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  canvasGeo.setIndex(idx);
+  canvasGeo.computeVertexNormals();
+  B.add('awning', canvasGeo, at(0, 0, 0));
+  // scalloped valance hanging from the front bar (one scallop per stripe)
+  const n = STRIPES * 8;
+  const sw = W / n;
+  const sh = new THREE.Shape();
+  sh.moveTo(-W / 2, 0);
+  sh.lineTo(W / 2, 0);
+  sh.lineTo(W / 2, -0.15);
+  for (let i = n - 1; i >= 0; i--) {
+    const xa = -W / 2 + sw * (i + 1), xb = -W / 2 + sw * i;
+    sh.quadraticCurveTo((xa + xb) / 2, -0.29, xb, -0.15);
+  }
+  sh.closePath();
+  const val = new THREE.ShapeGeometry(sh, 4);
+  const vp = val.attributes.position as THREE.BufferAttribute;
+  const vuv = val.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < vp.count; i++) vuv.setXY(i, ((vp.getX(i) + W / 2) / W) * STRIPES, 0.5 + vp.getY(i));
+  B.add('awning', val, at(cx, y1 - 0.01, z1 + 0.01));
+  // roller box on the wall, front bar, folding arms
+  B.add('metal', new THREE.CylinderGeometry(0.07, 0.07, W + 0.1, 12).rotateZ(Math.PI / 2), at(cx, y0 + 0.04, z0 - 0.02));
+  B.add('metal', new THREE.BoxGeometry(W + 0.04, 0.05, 0.06), at(cx, y1 - 0.01, z1));
+  for (const s of [-1, 1]) {
+    const x = cx + s * (W / 2 - 0.12);
+    B.add('metal', pipe(new THREE.Vector3(x, y0 - 0.85, 0.05), new THREE.Vector3(x, y1 - 0.03, z1 - 0.03), 0.022, 8), at(0, 0, 0));
+    B.add('metal', new THREE.BoxGeometry(0.08, 0.14, 0.06), at(x, y0 - 0.85, 0.04));
+  }
+}
+
+/**
+ * Balcony: a moulded stone slab on two scrolled corbels, with a wrought-iron
+ * railing on three sides — round balusters between a top handrail and a bottom
+ * rail, a band of rings near the bottom, square corner posts with ball finials.
+ */
+function balcony(B: Bucket<FacadeMaterialKey>, at: At, cx: number, y: number, stone: THREE.Color) {
+  const BW = 1.9, BD = 0.85;
+  const front = BD - 0.03; // railing line in front
+  const sideX = BW / 2 - 0.04;
+  // slab with a moulded edge and a slimmer soffit step
+  B.add('stone', new THREE.BoxGeometry(BW, 0.12, BD), at(cx, y, BD / 2), stone);
+  B.add('stone', new THREE.BoxGeometry(BW + 0.06, 0.05, BD + 0.03), at(cx, y + 0.07, BD / 2 + 0.015), stone);
+  B.add('stone', new THREE.BoxGeometry(BW - 0.1, 0.06, BD - 0.06), at(cx, y - 0.09, (BD - 0.06) / 2), stone);
+  // corbels: an S-ish profile (wide at the wall, tapering out under the slab)
+  const cor = new THREE.Shape();
+  cor.moveTo(0, 0);
+  cor.lineTo(0, -0.62);
+  cor.quadraticCurveTo(0.12, -0.6, 0.18, -0.38);
+  cor.quadraticCurveTo(0.3, -0.12, 0.62, -0.06);
+  cor.lineTo(0.62, 0);
+  cor.closePath();
+  for (const s of [-0.62, 0.62]) {
+    const g = new THREE.ExtrudeGeometry(cor, { depth: 0.16, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(0.08, 0, 0);
+    B.add('stone', g, at(cx + s, y - 0.12, 0), stone);
+  }
+  // railing
+  const yb = y + 0.12; // floor of the balcony
+  const H = 0.98;
+  const rail = (a: THREE.Vector3, b: THREE.Vector3, r: number) => B.add('metal', pipe(a, b, r, 8), at(0, 0, 0));
+  const V = (x: number, yy: number, z: number) => new THREE.Vector3(cx + x, yy, z);
+  const runs: [THREE.Vector3, THREE.Vector3][] = [
+    [V(-sideX, 0, 0.02), V(-sideX, 0, front)],
+    [V(-sideX, 0, front), V(sideX, 0, front)],
+    [V(sideX, 0, front), V(sideX, 0, 0.02)],
+  ];
+  for (const [a, b] of runs) {
+    const len = a.distanceTo(b);
+    rail(a.clone().setY(yb + H), b.clone().setY(yb + H), 0.022); // handrail
+    rail(a.clone().setY(yb + 0.1), b.clone().setY(yb + 0.1), 0.012); // bottom rail
+    rail(a.clone().setY(yb + 0.3), b.clone().setY(yb + 0.3), 0.01); // ring band rail
+    const n = Math.max(2, Math.round(len / 0.11));
+    for (let i = 1; i < n; i++) {
+      const p = a.clone().lerp(b, i / n);
+      rail(p.clone().setY(yb + 0.1), p.clone().setY(yb + H), 0.008);
+      // rings between the bottom rail and the band, every other gap
+      if (i % 2) {
+        const q = a.clone().lerp(b, (i + 0.5) / n);
+        const ring = new THREE.TorusGeometry(0.075, 0.006, 4, 14);
+        if (Math.abs(b.x - a.x) < 1e-3) ring.rotateY(Math.PI / 2);
+        B.add('metal', ring, at(q.x, yb + 0.2, q.z));
+      }
+    }
+  }
+  // corner posts with ball finials
+  for (const [x, z] of [[-sideX, front], [sideX, front], [-sideX, 0.02], [sideX, 0.02]] as [number, number][]) {
+    B.add('metal', new THREE.BoxGeometry(0.035, H, 0.035), at(cx + x, yb + H / 2, z));
+    B.add('metal', new THREE.SphereGeometry(0.035, 10, 6), at(cx + x, yb + H + 0.04, z));
+  }
+}
+
 export function buildFacades(specs: BuildingSpec[]) {
   const B = new Bucket<FacadeMaterialKey>();
   for (const b of specs) buildOne(B, b);
@@ -192,7 +450,8 @@ function buildOne(B: Bucket<FacadeMaterialKey>, b: BuildingSpec) {
   const bayX = (k: number) => -w / 2 + bw * (k + 0.5);
 
   // ---------- massing behind the facade ----------
-  B.add('plaster', meterBox(w, h, DEPTH - REVEAL), at(0, h / 2, -REVEAL - (DEPTH - REVEAL) / 2), tint);
+  // (no front face: the arch openings look into shop rooms / entrance halls built in archFill)
+  B.add('plaster', noFront(meterBox(w, h, DEPTH - REVEAL)), at(0, h / 2, -REVEAL - (DEPTH - REVEAL) / 2), tint);
 
   // ---------- ground floor: wall with arched openings cut out ----------
   const aw = Math.min(2.3, bw - 0.9);
@@ -213,6 +472,7 @@ function buildOne(B: Bucket<FacadeMaterialKey>, b: BuildingSpec) {
   ground.closePath();
   B.add('plaster', extrude(ground, REVEAL), at(0, 0, -REVEAL), tint);
 
+  const lanternPiers = new Set<number>(); // pier k sits between bays k−1 and k
   for (let k = 0; k < bays; k++) {
     const cx = bayX(k);
     // stone arch surround (jambs + voussoir ring), slightly proud of the wall
@@ -233,21 +493,31 @@ function buildOne(B: Bucket<FacadeMaterialKey>, b: BuildingSpec) {
     B.add('stone', new THREE.BoxGeometry(0.32, 0.42, 0.14), at(cx, archTop + 0.1, 0.07), stoneTint);
     // what is behind the arch: shop window or a wooden door (set back in the reveal)
     const kind = b.shops ? (r() < 0.75 ? 'shop' : 'door') : r() < 0.7 ? 'door' : 'shop';
-    B.add(kind, new THREE.PlaneGeometry(aw, archTop), at(cx, archTop / 2, -REVEAL + 0.02));
+    archFill(B, at, kind, cx, aw, spring, archTop, stoneTint, b.seed + k);
     // awning over some shop arches
     if (kind === 'shop' && r() < 0.35) {
-      B.add('awning', planeUV(aw + 0.3, 1.2, 2, 1), at(cx, archTop + 0.15, 0.55, 0, -Math.PI / 2 + 0.55));
+      awning(B, at, cx, aw + 0.3, archTop + 0.55);
     }
     // lanterns on some piers
     if (k > 0 && r() < 0.22) {
       const px = cx - bw / 2;
+      lanternPiers.add(k);
       B.add('metal', new THREE.BoxGeometry(0.05, 0.05, 0.45), at(px, 3.2, 0.22));
       B.add('metal', new THREE.BoxGeometry(0.26, 0.06, 0.26), at(px, 3.42, 0.44));
       B.add('lamp', new THREE.BoxGeometry(0.2, 0.32, 0.2), at(px, 3.22, 0.44));
     }
   }
-  // plinth band
-  B.add('stone', meterBox(w, 0.5, 0.06), at(0, 0.25, 0.03), stoneTint.clone().multiplyScalar(0.82));
+  // plinth band on the piers only — the arch openings (doors, shop fronts) run down to the paving
+  {
+    const ao = aw / 2 + 0.24;
+    const edges = [-w / 2];
+    for (let k = 0; k < bays; k++) edges.push(bayX(k) - ao, bayX(k) + ao);
+    edges.push(w / 2);
+    for (let i = 0; i < edges.length; i += 2) {
+      const x0 = edges[i], x1 = edges[i + 1];
+      if (x1 - x0 > 0.02) B.add('stone', meterBox(x1 - x0, 0.5, 0.06), at((x0 + x1) / 2, 0.25, 0.03), stoneTint.clone().multiplyScalar(0.82));
+    }
+  }
 
   // ---------- upper floors: wall with window openings ----------
   const upper = new THREE.Shape();
@@ -322,11 +592,7 @@ function buildOne(B: Bucket<FacadeMaterialKey>, b: BuildingSpec) {
     for (let k = 0; k < bays; k++) {
       if (r() > 0.22) continue;
       const cx = bayX(k);
-      const y = GROUND + f * FLOOR + 0.62;
-      B.add('stone', new THREE.BoxGeometry(1.9, 0.14, 0.85), at(cx, y, 0.42), stoneTint);
-      B.add('metal', new THREE.BoxGeometry(1.9, 0.04, 0.04), at(cx, y + 0.95, 0.82));
-      for (let i = 0; i <= 14; i++) B.add('metal', new THREE.BoxGeometry(0.018, 0.88, 0.018), at(cx - 0.93 + (i * 1.86) / 14, y + 0.5, 0.82));
-      for (const s of [-1, 1]) B.add('metal', new THREE.BoxGeometry(0.04, 0.04, 0.8), at(cx + s * 0.93, y + 0.95, 0.42));
+      balcony(B, at, cx, GROUND + f * FLOOR + 0.62, stoneTint);
     }
   }
 
@@ -342,10 +608,14 @@ function buildOne(B: Bucket<FacadeMaterialKey>, b: BuildingSpec) {
         B.add('stone', new THREE.BoxGeometry(qw, 0.4, 0.05), at(s * (w / 2 - qw / 2), y + 0.2, 0.025), stoneTint);
       }
     }
-  } else {
-    const px = (r() < 0.5 ? -1 : 1) * (w / 2 - 0.18);
-    B.add('metal', new THREE.CylinderGeometry(0.055, 0.055, h, 8), at(px, h / 2, 0.12));
   }
+  // downpipe on a pier between two bays (clear of arches, windows, balconies and lanterns),
+  // the first free one counted from the chosen end of the facade
+  const pipeSide = b.quoins ? (b.seed % 2 ? 1 : -1) : r() < 0.5 ? -1 : 1;
+  const piers = Array.from({ length: bays - 1 }, (_, i) => i + 1);
+  if (pipeSide > 0) piers.reverse();
+  const pipePier = piers.find((k) => !lanternPiers.has(k)) ?? piers[0];
+  const pipeX = -w / 2 + bw * pipePier;
 
   // ---------- roof: Tuscan eave (rafters + plank soffit + fascia), tiles, chimneys ----------
   const EAVE = 0.95; // front overhang beyond the facade
@@ -357,6 +627,8 @@ function buildOne(B: Bucket<FacadeMaterialKey>, b: BuildingSpec) {
   const roofAt = (z: number) => roofY + rise * ((EAVE - z) / run); // tile surface height above z (front slope)
   B.add('roof', planeUV(w + 0.8, slope, (w + 0.8) / 2.2, slope / 2.2), at(0, roofY + rise / 2, EAVE - run / 2, 0, -Math.PI / 2 + angle));
   B.add('roof', planeUV(w + 0.8, slope, (w + 0.8) / 2.2, slope / 2.2), at(0, roofY + rise / 2, -DEPTH - EAVE + run / 2, 0, -Math.PI / 2 - angle));
+  // copper gutter along the eave edge and the downpipe to the ground
+  buildRainwater(B, at, w, h, roofY, EAVE, pipeX);
   // plaster frieze between the cornice and the eave (the roof sits on the wall)
   const friezeTop = roofAt(0) - 0.02;
   B.add('plaster', meterBox(w, friezeTop - h, 0.4), at(0, h + (friezeTop - h) / 2, -0.2), tint);

@@ -171,17 +171,22 @@ function buildStage() {
 
   // ---- deck: black top, branded skirt, LED strip on the front edge ----
   B.add('deck', meterBox(W, 0.12, D), at(0, deck - 0.06, 0));
-  B.add('skirt', meterBox(W, deck - 0.12, 0.04), at(0, (deck - 0.12) / 2, D / 2 - 0.02));
+  // ---- stairs (front left): x of the flight and its width ----
+  const steps = 5;
+  const sx = -W / 2 + 1.5;
+  const stairW = 1.9;
+  // branded skirt only from the stairs to the right edge; behind and left of the stairs plain black
+  const xStairs = sx + stairW / 2;
+  B.add('skirt', meterBox(W / 2 - xStairs, deck - 0.12, 0.04), at((W / 2 + xStairs) / 2, (deck - 0.12) / 2, D / 2 - 0.02));
+  B.add('black', meterBox(xStairs + W / 2, deck - 0.12, 0.04), at((xStairs - W / 2) / 2, (deck - 0.12) / 2, D / 2 - 0.02));
   B.add('black', meterBox(0.04, deck - 0.12, D), at(-W / 2 + 0.02, (deck - 0.12) / 2, 0));
   B.add('black', meterBox(0.04, deck - 0.12, D), at(W / 2 - 0.02, (deck - 0.12) / 2, 0));
   B.add('strip', new THREE.BoxGeometry(W, 0.04, 0.04), at(0, deck - 0.02, D / 2 + 0.02));
 
   // ---- stairs with handrails (front left) ----
-  const steps = 5;
-  const sx = -W / 2 + 1.5;
   for (let i = 0; i < steps; i++) {
     const h = (deck / steps) * (i + 1);
-    B.add('black', new THREE.BoxGeometry(1.9, h, 0.3), at(sx, h / 2, D / 2 + 0.3 * (steps - i) - 0.15));
+    B.add('black', new THREE.BoxGeometry(stairW, h, 0.3), at(sx, h / 2, D / 2 + 0.3 * (steps - i) - 0.15));
   }
   // handrails: 0.95 m above the stair nosings, rising from the foot of the stairs (front) to the deck edge
   const run = 0.3 * steps;
