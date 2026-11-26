@@ -73,8 +73,8 @@ export function HomePage() {
         <div className="flex items-center gap-3">
           <LogoMark className="text-[var(--accent)]" width={60} height={23} />
           <div className="leading-tight">
-            <div className="text-[13px] font-semibold tracking-[0.42em]">VILLA</div>
-            <div className="text-[9px] tracking-[0.3em] text-white/55">OPEN-AIR SHOWROOM</div>
+            <div className="text-[13px] font-semibold tracking-[0.42em]">SOLARE</div>
+            <div className="text-[9px] tracking-[0.3em] text-white/55">SUPERCARS · ART · GOLDEN HOUR</div>
           </div>
         </div>
         <div className="hidden text-[10px] tracking-[0.35em] text-white/60 sm:block">VALLEMIRA · TUSCANY</div>
@@ -82,10 +82,10 @@ export function HomePage() {
 
       <div className="relative z-10 flex min-h-[calc(100dvh-88px)] flex-col items-center justify-end gap-8 px-5 pb-8 text-center md:pb-12">
         <div className="flex flex-col items-center">
-          <div className="text-[10px] tracking-[0.5em] text-[var(--accent)] sm:text-[11px]">AN EVENING ON THE PIAZZA</div>
-          <h1 className="mt-3 text-4xl font-light tracking-[0.3em] drop-shadow-[0_2px_18px_rgba(0,0,0,0.6)] sm:text-6xl">VILLA</h1>
+          <div className="text-[10px] tracking-[0.5em] text-[var(--accent)] sm:text-[11px]">SUPERCARS AND ART AT GOLDEN HOUR</div>
+          <h1 className="mt-3 text-4xl font-light tracking-[0.3em] drop-shadow-[0_2px_18px_rgba(0,0,0,0.6)] sm:text-6xl">SOLARE</h1>
           <p className="mt-3 max-w-xl text-[13px] leading-relaxed text-white/75 sm:text-[15px]">
-            Walk the main square of Vallemira at sunset. Inspect the cars on the red carpet, take one for a test drive, and visit an open-air gallery of masterpieces.
+            Walk a Tuscan piazza or a villa on the cliff as the sun goes down. Inspect the cars, take one for a test drive, and visit the gallery and the boutique.
           </p>
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <button

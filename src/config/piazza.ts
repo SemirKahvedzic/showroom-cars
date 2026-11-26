@@ -108,7 +108,7 @@ export const WIND = { strength: 1, gustPeriod: 9 };
 /** Branding printed on barriers, stage and press walls (swap for real artwork later). */
 export const BRAND = {
   title: 'XPERIENCE',
-  host: 'VILLA',
+  host: 'SOLARE',
   colors: { blue: '#1d3364', red: '#d4262c', white: '#f4f2ee' },
 };
 

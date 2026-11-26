@@ -164,7 +164,7 @@ export function HUD() {
         <div className={`pointer-events-auto flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 sm:px-4 short:px-2 short:py-1.5 ${panel}`}>
           <LogoMark className="text-[var(--accent)]" />
           <div className="hidden leading-tight sm:block short:hidden">
-            <div className="text-[13px] font-semibold tracking-[0.42em]">VILLA</div>
+            <div className="text-[13px] font-semibold tracking-[0.42em]">SOLARE</div>
             <div className="text-[9px] tracking-[0.3em] text-white/50">{venueDef.tagline}</div>
           </div>
         </div>
