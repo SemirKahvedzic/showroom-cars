@@ -61,6 +61,13 @@ export class SteeringController {
     return true;
   }
 
+  /** Sets the mean road-wheel angle directly (rad, + = left) — used by the test drive simulation. */
+  setAngle(rad: number) {
+    this.angle = rad;
+    this.velocity = 0;
+    this.apply();
+  }
+
   private apply() {
     const a = this.angle;
     // Ackermann: the inner wheel turns more than the outer one.

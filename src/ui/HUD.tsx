@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { VEHICLES, MODEL_CREDITS, getVehicle } from '@/config/vehicles';
 import { QUALITY, type QualitySetting } from '@/config/quality';
+import { isDrivable } from '@/config/drive';
 import { selectTier, useShowroomStore } from '@/store/useShowroomStore';
 import { TouchJoystick } from './TouchJoystick';
 import {
@@ -191,6 +192,22 @@ export function HUD() {
               </div>
             ))}
           </dl>
+          {isDrivable(selected.id) && vehicleStatus[selected.id] === 'ready' && (
+            <button
+              type="button"
+              data-control="testDrive"
+              onClick={() => {
+                if (document.pointerLockElement) document.exitPointerLock();
+                router.push('/drive');
+              }}
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-[11px] font-semibold tracking-[0.3em] text-black transition hover:brightness-110"
+            >
+              TEST DRIVE
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </button>
+          )}
           {vehicleStatus[selected.id] === 'proxy' && (
             <p className="mt-4 rounded-md bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200/90">
               Model unavailable — showing a temporary procedural proxy.

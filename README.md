@@ -26,4 +26,25 @@ npm run build    # production build (Vercel-ready, zero config)
 | Q | Render quality |
 | H | Help |
 
+## Test drive (`/drive`)
+
+Inspect **Rosso Corsa** (Ferrari 458 Italia) and press **TEST DRIVE** to drive it on the *Aurum Ring*, a procedural 1.1 km circuit with kerbs, barriers, a start gantry and lap timing (your best lap is kept in localStorage).
+
+- Vehicle dynamics (`src/drive/physics.ts`): a bicycle model with tyre slip curves, load transfer, friction circles, ABS, and traction and stability control. It also models the 458's torque curve, an automatic 7-speed gearbox, drag and downforce. It runs in fixed 240 Hz steps. Data is in `src/config/drive.ts`.
+- Track (`src/drive/track.ts`, `src/scene/drive/`): a closed Catmull-Rom centreline. The road, kerbs, walls, scenery and the HUD map are all generated from it.
+- It reuses the showroom car rig, so the wheels steer and spin, the steering wheel turns and the brake lights and headlights work. The engine and tyre sound are synthesized with Web Audio.
+
+| Input | Action |
+|---|---|
+| W / ↑ · S / ↓ | Throttle · brake (hold at a standstill to reverse) |
+| A D / ← → | Steer |
+| Space | Handbrake |
+| C | Camera: chase, far chase, cockpit, bonnet |
+| R | Put the car back on the track |
+| L · M · T | Headlights · mute · traction/stability control |
+| Esc / P | Pause menu (restart, back to the showroom) |
+| Gamepad | Stick to steer, RT/LT for throttle and brake, A for handbrake, Y for camera, X to reset |
+
+Touch devices get on-screen pedals and steering buttons.
+
 Car model: “Ferrari 458 Italia” by vicent091036, CC-BY 4.0. Textures and HDRI: Poly Haven (CC0).
