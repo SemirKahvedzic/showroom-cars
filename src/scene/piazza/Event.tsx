@@ -278,8 +278,14 @@ export function Cafes() {
     const wood: THREE.BufferGeometry[] = [];
     const metal: THREE.BufferGeometry[] = [];
     for (const [x, z] of CAFES) {
-      canopy.push(new THREE.ConeGeometry(1.6, 0.55, 8, 1, true).translate(x, 2.55, z));
-      wood.push(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6).translate(x, 1.3, z));
+      // the umbrella stands beside the table on its own weighted base; the canopy still shades it
+      const ux = x, uz = z + 0.95;
+      canopy.push(new THREE.ConeGeometry(1.6, 0.55, 8, 1, true).translate(ux, 2.55, uz));
+      wood.push(new THREE.CylinderGeometry(0.03, 0.035, 2.75, 8).translate(ux, 1.42, uz));
+      wood.push(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8).translate(ux, 2.3, uz)); // runner under the canopy
+      wood.push(new THREE.SphereGeometry(0.045, 8, 6).translate(ux, 2.85, uz)); // finial
+      metal.push(new THREE.CylinderGeometry(0.26, 0.3, 0.08, 20).translate(ux, 0.04, uz)); // cast base
+      metal.push(new THREE.CylinderGeometry(0.06, 0.08, 0.22, 10).translate(ux, 0.19, uz)); // socket
       metal.push(new THREE.CylinderGeometry(0.45, 0.45, 0.03, 16).translate(x, 0.74, z));
       metal.push(new THREE.CylinderGeometry(0.04, 0.04, 0.74, 6).translate(x, 0.37, z));
       for (const s of [-1, 1]) {
