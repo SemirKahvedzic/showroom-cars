@@ -34,6 +34,7 @@ export const FERRARI_458: CarModelDefinition = {
     steerLeft: { position: [-1.2, 0.4, -1.155] }, // front-left wheel
     steerRight: { position: [1.2, 0.4, -1.155] }, // front-right wheel
     enter: { position: [-0.75, 1.35, 0.05] }, // above the driver side
+    drive: { position: [0.2, 1.75, 0.55] }, // floating above the rear deck
   },
   notes: [
     'Turn signals are front-only (LED corners); the model has no rear indicator lenses.',

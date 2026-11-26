@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { VEHICLES, MODEL_CREDITS, getVehicle } from '@/config/vehicles';
 import { QUALITY, type QualitySetting } from '@/config/quality';
 import { isDrivable } from '@/config/drive';
-import { selectTier, useShowroomStore } from '@/store/useShowroomStore';
+import { selectFocusCar, selectTier, useShowroomStore } from '@/store/useShowroomStore';
 import { TouchJoystick } from './TouchJoystick';
 import {
   IconBack,
@@ -95,6 +95,18 @@ export function HUD() {
   const hovered = getVehicle(hoveredId);
   const exploring = mode === 'explore' && !selectedId;
   const inside = useShowroomStore((s) => !!s.occupiedCarId);
+  const focusDrivable = useShowroomStore((s) => {
+    const id = selectFocusCar(s);
+    return isDrivable(id) && s.vehicleStatus[id!] === 'ready';
+  });
+
+  // a DRIVE button / the G key asked for a test drive → leave for the track
+  const driveRequest = useShowroomStore((s) => s.driveRequest);
+  useEffect(() => {
+    if (!driveRequest) return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    router.push('/drive');
+  }, [driveRequest, router]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -103,6 +115,12 @@ export function HUD() {
       if (e.code === 'KeyF') toggleFs();
       if (e.code === 'KeyQ') cycleQuality();
       if (e.code === 'Escape' && useShowroomStore.getState().helpOpen) setHelpOpen(false);
+      if (e.code === 'KeyG') {
+        // G = test drive the car you are standing at / inspecting
+        const st = useShowroomStore.getState();
+        const id = selectFocusCar(st) ?? st.occupiedCarId;
+        if (isDrivable(id) && st.vehicleStatus[id!] === 'ready') st.requestDrive(id!);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -159,6 +177,14 @@ export function HUD() {
         </nav>
       </header>
 
+      {/* ---------- test-drive hint while standing at a drivable car ---------- */}
+      {focusDrivable && mode === 'explore' && (
+        <div className="absolute left-1/2 top-[62%] -translate-x-1/2 whitespace-nowrap rounded-full bg-black/55 px-4 py-1.5 text-[11px] tracking-[0.2em] text-white/85 backdrop-blur-sm">
+          <kbd className="mr-2 rounded border border-white/25 px-1.5 font-sans text-[10px]">G</kbd>
+          TEST DRIVE ON THE TRACK
+        </div>
+      )}
+
       {/* ---------- crosshair (pointer-lock) ---------- */}
       {pointerLocked && (
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
@@ -196,10 +222,7 @@ export function HUD() {
             <button
               type="button"
               data-control="testDrive"
-              onClick={() => {
-                if (document.pointerLockElement) document.exitPointerLock();
-                router.push('/drive');
-              }}
+              onClick={() => useShowroomStore.getState().requestDrive(selected.id)}
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-[11px] font-semibold tracking-[0.3em] text-black transition hover:brightness-110"
             >
               TEST DRIVE
@@ -310,6 +333,7 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
     ['Scroll / pinch', 'Zoom'],
     ['Esc', 'Back to Explore / exit the car'],
     ['Enter car (panel)', 'Sit in the driver seat · drag to look · scroll to zoom'],
+    ['G / DRIVE button', 'Test drive the car you are standing at (Rosso Corsa)'],
     ['R', 'Reset camera'],
     ['F', 'Fullscreen'],
     ['Q', 'Cycle render quality (Auto / High / Balanced / Performance)'],

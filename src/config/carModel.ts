@@ -51,7 +51,9 @@ export type ActionId =
   | 'cabin'
   | 'steerLeft'
   | 'steerRight'
-  | 'enter';
+  | 'enter'
+  /** test drive (only shown for cars listed as drivable in config/drive.ts) */
+  | 'drive';
 
 /** A 3D hotspot that triggers a non-hinge action (lights, steering, enter car). */
 export interface ActionHotspotDef {

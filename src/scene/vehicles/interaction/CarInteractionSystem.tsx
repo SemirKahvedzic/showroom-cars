@@ -32,6 +32,7 @@ import {
   IconTaillight,
   IconTrunk,
 } from "@/ui/icons";
+import { isDrivable } from "@/config/drive";
 import { requestShadowUpdate } from "../../lighting/Lighting";
 import { vehicleRegistry } from "../registry";
 import { CarController } from "./CarController";
@@ -267,8 +268,35 @@ function Hotspots({
     caps.interior,
   );
 
+  const driveAnchor = isDrivable(carId)
+    ? controller.registry.anchors.get("action:drive")
+    : undefined;
+
   return (
     <>
+      {driveAnchor &&
+        createPortal(
+          // the main call to action: always visible (no facing gate), labelled, with a key hint
+          <Html center zIndexRange={[21, 0]} style={{ pointerEvents: "auto" }}>
+            <button
+              type="button"
+              data-hotspot="drive"
+              aria-label="Test drive this car (G)"
+              title="Test drive on the track (G)"
+              onClick={() => st.requestDrive(carId)}
+              className="flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--accent)] bg-black/80 py-1.5 pl-3 pr-1.5 text-[11px] font-semibold tracking-[0.25em] text-[var(--accent)] shadow-[0_4px_18px_rgba(0,0,0,0.55)] backdrop-blur-sm transition hover:scale-105 hover:bg-[var(--accent)] hover:text-black"
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden>
+                <path d="M7 5l12 7-12 7z" />
+              </svg>
+              DRIVE
+              <kbd className="rounded-md border border-current/40 px-1.5 py-0.5 font-sans text-[9px] tracking-normal opacity-80">
+                G
+              </kbd>
+            </button>
+          </Html>,
+          driveAnchor,
+        )}
       {spots.map((s) =>
         s.anchor ? (
           <Fragment key={s.key}>

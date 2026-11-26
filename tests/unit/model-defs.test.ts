@@ -27,7 +27,8 @@ describe.each([
     expect(missing).toEqual([]);
   });
   it('defines a hotspot for every option and an interior', () => {
-    expect(Object.keys(def.actionHotspots).sort()).toEqual(
+    // 'drive' is optional: only cars listed as drivable show it
+    expect(Object.keys(def.actionHotspots).filter((k) => k !== 'drive').sort()).toEqual(
       ['cabin', 'dashboard', 'enter', 'hazard', 'headlights', 'indicatorLeft', 'indicatorRight', 'steerLeft', 'steerRight', 'taillights'].sort(),
     );
     expect(def.interior.exitButton).toHaveLength(3);

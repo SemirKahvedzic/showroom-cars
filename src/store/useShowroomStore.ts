@@ -74,6 +74,9 @@ interface ShowroomState {
   /** Car the camera is inside (interior mode or entering/exiting). */
   occupiedCarId: string | null;
   cars: Record<string, CarState>;
+  /** Car the user asked to test-drive; the HUD navigates to the track. */
+  driveRequest: string | null;
+  requestDrive: (id: string) => void;
 
   // actions
   enterCar: (id: string) => void;
@@ -127,6 +130,8 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
   nearbyCarId: null,
   setNearby: (nearbyCarId) => set({ nearbyCarId }),
   cars: {},
+  driveRequest: null,
+  requestDrive: (driveRequest) => set({ driveRequest }),
 
   enterCar: (id) => set({ selectedId: id, cameraCommand: { kind: 'enterCar', id, nonce: ++nonce } }),
   exitCar: () => set({ cameraCommand: { kind: 'exitCar', nonce: ++nonce } }),
@@ -194,6 +199,7 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
       vehicleStatus: {},
       assetErrors: [],
       cameraCommand: null,
+      driveRequest: null,
     }),
   setVehicleStatus: (id, s) => set((st) => ({ vehicleStatus: { ...st.vehicleStatus, [id]: s } })),
   reportAssetError: (msg) =>
