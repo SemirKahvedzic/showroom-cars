@@ -1,11 +1,13 @@
 'use client';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { VEHICLES, MODEL_CREDITS, getVehicle } from '@/config/vehicles';
+import { VEHICLES, getVehicle } from '@/config/vehicles';
 import { QUALITY, type QualitySetting } from '@/config/quality';
 import { isDrivable } from '@/config/drive';
+import { GALLERY_VIEW, getArtPiece } from '@/config/gallery';
 import { selectFocusCar, selectTier, useShowroomStore } from '@/store/useShowroomStore';
 import { TouchJoystick } from './TouchJoystick';
+import { Guide } from './Guide';
 import {
   IconBack,
   IconClose,
@@ -57,12 +59,12 @@ function IconButton({
       title={shortcut ? `${label} (${shortcut})` : label}
       aria-label={label}
       aria-pressed={active}
-      className={`group flex h-10 shrink-0 items-center gap-2 rounded-lg px-2.5 text-[12px] sm:px-3 tracking-wide transition-colors ${
+      className={`group flex h-10 shrink-0 items-center gap-2 rounded-lg px-2.5 text-[12px] sm:px-3 tracking-wide transition-colors short:h-8 short:px-2 ${
         active ? 'bg-[var(--accent)]/90 text-black' : 'text-white/80 hover:bg-white/10 hover:text-white'
       }`}
     >
       {children}
-      <span className="hidden md:inline">{label}</span>
+      <span className="hidden md:inline short:hidden">{label}</span>
     </button>
   );
 }
@@ -100,6 +102,18 @@ export function HUD() {
     return isDrivable(id) && s.vehicleStatus[id!] === 'ready';
   });
 
+  // art details: release mouse-look so the panel can be read and closed
+  const artPanelId = useShowroomStore((s) => s.artPanelId);
+  const nearArt = useShowroomStore((s) => (s.mode === 'explore' ? getArtPiece(s.nearbyArtId) : null));
+  useEffect(() => {
+    if (artPanelId && document.pointerLockElement) document.exitPointerLock();
+  }, [artPanelId]);
+  // walking away closes the panel
+  useEffect(() => {
+    const st = useShowroomStore.getState();
+    if (st.artPanelId && !nearArt) st.openArt(null);
+  }, [nearArt]);
+
   // a DRIVE button / the G key asked for a test drive → leave for the track
   const driveRequest = useShowroomStore((s) => s.driveRequest);
   useEffect(() => {
@@ -115,6 +129,13 @@ export function HUD() {
       if (e.code === 'KeyF') toggleFs();
       if (e.code === 'KeyQ') cycleQuality();
       if (e.code === 'Escape' && useShowroomStore.getState().helpOpen) setHelpOpen(false);
+      if (e.code === 'KeyE') {
+        // E = details of the art piece you are standing at (toggle)
+        const st = useShowroomStore.getState();
+        if (st.artPanelId) st.openArt(null);
+        else if (st.nearbyArtId && st.mode === 'explore') st.openArt(st.nearbyArtId);
+      }
+      if (e.code === 'Escape' && useShowroomStore.getState().artPanelId) useShowroomStore.getState().openArt(null);
       if (e.code === 'KeyG') {
         // G = test drive the car you are standing at / inspecting
         const st = useShowroomStore.getState();
@@ -129,16 +150,16 @@ export function HUD() {
   return (
     <div className="pointer-events-none fixed inset-0 z-10 select-none text-white">
       {/* ---------- top bar ---------- */}
-      <header className="flex items-start justify-between gap-3 p-3 md:p-5">
-        <div className={`pointer-events-auto flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 sm:px-4 ${panel}`}>
+      <header className="flex items-start justify-between gap-3 p-3 md:p-5 short:gap-2 short:p-1.5">
+        <div className={`pointer-events-auto flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 sm:px-4 short:px-2 short:py-1.5 ${panel}`}>
           <LogoMark className="text-[var(--accent)]" />
-          <div className="hidden leading-tight sm:block">
-            <div className="text-[13px] font-semibold tracking-[0.42em]">AURUM</div>
-            <div className="text-[9px] tracking-[0.3em] text-white/50">CAR SHOWROOM</div>
+          <div className="hidden leading-tight sm:block short:hidden">
+            <div className="text-[13px] font-semibold tracking-[0.42em]">VILLA</div>
+            <div className="text-[9px] tracking-[0.3em] text-white/50">OPEN-AIR SHOWROOM</div>
           </div>
         </div>
 
-        <nav className={`pointer-events-auto flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl p-1 sm:gap-1 ${panel}`} aria-label="Camera controls">
+        <nav className={`pointer-events-auto flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl p-1 sm:gap-1 short:p-0.5 ${panel}`} aria-label="Camera controls">
           <IconButton label="Explore" onClick={exploreMode} active={exploring} shortcut="Esc">
             <IconWalk />
           </IconButton>
@@ -170,7 +191,7 @@ export function HUD() {
             onClick={leaveShowroom}
             title="Exit showroom"
             aria-label="Exit showroom"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/10 hover:text-[var(--accent)]"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/10 hover:text-[var(--accent)] short:h-8 short:w-8"
           >
             <IconLeave />
           </button>
@@ -180,10 +201,21 @@ export function HUD() {
       {/* ---------- test-drive hint while standing at a drivable car ---------- */}
       {focusDrivable && mode === 'explore' && (
         <div className="absolute left-1/2 top-[62%] -translate-x-1/2 whitespace-nowrap rounded-full bg-black/55 px-4 py-1.5 text-[11px] tracking-[0.2em] text-white/85 backdrop-blur-sm">
-          <kbd className="mr-2 rounded border border-white/25 px-1.5 font-sans text-[10px]">G</kbd>
-          TEST DRIVE ON THE TRACK
+          <kbd className="mr-2 rounded border border-white/25 px-1.5 font-sans text-[10px] [@media(pointer:coarse)]:hidden">G</kbd>
+          <span className="[@media(pointer:coarse)]:hidden">TEST DRIVE ON THE TRACK</span>
+          <span className="hidden [@media(pointer:coarse)]:inline">TAP DRIVE ABOVE THE CAR</span>
         </div>
       )}
+
+      {/* ---------- art gallery hint ---------- */}
+      {nearArt && !artPanelId && (
+        <div className="absolute left-1/2 top-[62%] -translate-x-1/2 whitespace-nowrap rounded-full bg-black/55 px-4 py-1.5 text-[11px] tracking-[0.2em] text-white/85 backdrop-blur-sm">
+          <kbd className="mr-2 rounded border border-white/25 px-1.5 font-sans text-[10px] [@media(pointer:coarse)]:hidden">E</kbd>
+          {nearArt.title.toUpperCase()} · <span className="[@media(pointer:coarse)]:hidden">DETAILS</span>
+          <span className="hidden [@media(pointer:coarse)]:inline">TAP DETAILS</span>
+        </div>
+      )}
+      {artPanelId && <ArtPanel id={artPanelId} />}
 
       {/* ---------- crosshair (pointer-lock) ---------- */}
       {pointerLocked && (
@@ -199,18 +231,18 @@ export function HUD() {
 
       {/* ---------- inspect panel ---------- */}
       {selected && (
-        <aside className={`pointer-events-auto absolute left-3 top-24 w-[min(320px,calc(100vw-24px))] rounded-xl p-5 md:left-5 [@media(pointer:coarse)]:hidden ${panel}`}>
+        <aside className={`pointer-events-auto absolute left-3 top-[148px] w-[min(320px,calc(100vw-24px))] rounded-xl p-5 md:left-5 short:top-[46px] short:left-[60px] short:max-h-[calc(100dvh-110px)] short:w-[220px] short:overflow-y-auto short:p-2.5 ${panel}`}>
           <button
             type="button"
             onClick={inside ? () => useShowroomStore.getState().exitCar() : exploreMode}
-            className="mb-4 flex items-center gap-1 text-[11px] tracking-widest text-white/60 hover:text-white"
+            className="mb-4 flex items-center gap-1 text-[11px] tracking-widest text-white/60 hover:text-white [@media(max-height:520px)]:mb-2"
           >
             <IconBack width={14} height={14} /> {inside ? 'EXIT CAR' : 'BACK TO EXPLORE'}
           </button>
           <div className="text-[10px] tracking-[0.3em] text-[var(--accent)]">{inside ? 'DRIVER SEAT' : 'INSPECTING'}</div>
-          <h2 className="mt-1 text-xl font-light tracking-wide md:text-2xl">{selected.name}</h2>
-          <p className="mt-1 hidden text-[12px] text-white/55 sm:block">{selected.subtitle}</p>
-          <dl className="mt-5 hidden grid-cols-3 gap-3 border-t border-white/10 pt-4 sm:grid">
+          <h2 className="mt-1 text-xl font-light tracking-wide md:text-2xl [@media(max-height:520px)]:text-lg">{selected.name}</h2>
+          <p className="mt-1 hidden text-[12px] text-white/55 sm:block [@media(max-height:520px)]:hidden">{selected.subtitle}</p>
+          <dl className="mt-5 hidden grid-cols-3 gap-3 border-t border-white/10 pt-4 sm:grid [@media(max-height:520px)]:hidden">
             {selected.specs.map((s) => (
               <div key={s.label}>
                 <dt className="text-[9px] uppercase tracking-widest text-white/40">{s.label}</dt>
@@ -223,7 +255,7 @@ export function HUD() {
               type="button"
               data-control="testDrive"
               onClick={() => useShowroomStore.getState().requestDrive(selected.id)}
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-[11px] font-semibold tracking-[0.3em] text-black transition hover:brightness-110"
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-[11px] font-semibold tracking-[0.3em] text-black transition hover:brightness-110 [@media(max-height:520px)]:mt-3"
             >
               TEST DRIVE
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
@@ -236,7 +268,7 @@ export function HUD() {
               Model unavailable — showing a temporary procedural proxy.
             </p>
           )}
-          <p className="mt-5 text-[11px] leading-relaxed text-white/45">
+          <p className="mt-5 text-[11px] leading-relaxed text-white/45 short:hidden">
             {mode === 'transition'
               ? 'Moving camera…'
               : inside
@@ -248,9 +280,9 @@ export function HUD() {
 
 
       {/* ---------- vehicle selector ---------- */}
-      <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 p-3 md:p-5 [@media(pointer:coarse)]:hidden">
+      <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 p-3 md:p-5 [@media(pointer:coarse)]:pb-2 [@media(pointer:coarse)]:pl-40 short:p-1.5 short:pl-[104px]">
         {!selected && !pointerLocked && (
-          <div className="rounded-full bg-black/35 px-4 py-1.5 text-[11px] tracking-wide text-white/70 backdrop-blur-sm">
+          <div className="rounded-full bg-black/35 px-4 py-1.5 text-[11px] tracking-wide text-white/70 backdrop-blur-sm short:hidden">
             {hovered ? (
               `Click to inspect ${hovered.name}`
             ) : (
@@ -261,7 +293,7 @@ export function HUD() {
             )}
           </div>
         )}
-        <div className={`pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-xl p-1 ${panel}`} role="tablist" aria-label="Vehicles">
+        <div className={`pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-xl p-1 ${panel}`} role="tablist" aria-label="Cars and gallery">
           {VEHICLES.map((v, i) => {
             const active = v.id === selectedId;
             return (
@@ -273,23 +305,47 @@ export function HUD() {
                 onClick={() => inspectVehicle(v.id)}
                 onMouseEnter={() => useShowroomStore.getState().setHovered(v.id)}
                 onMouseLeave={() => useShowroomStore.getState().setHovered(null)}
-                className={`flex min-w-[150px] items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors ${
+                className={`flex min-w-[150px] items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors [@media(pointer:coarse)]:min-w-[104px] [@media(pointer:coarse)]:gap-2 [@media(pointer:coarse)]:px-2 [@media(pointer:coarse)]:py-1.5 short:min-w-[78px] short:gap-1.5 short:py-1 ${
                   active ? 'bg-white/15' : 'hover:bg-white/8'
                 }`}
               >
                 <span
-                  className="h-7 w-7 shrink-0 rounded-full border border-white/25"
+                  className="h-7 w-7 shrink-0 rounded-full border border-white/25 short:h-5 short:w-5"
                   style={{ background: `radial-gradient(circle at 35% 30%, #ffffff55, ${v.swatch} 55%)` }}
                 />
                 <span className="leading-tight">
-                  <span className="block text-[12px] font-medium tracking-wide">{v.name}</span>
-                  <span className="block text-[10px] text-white/45">
+                  <span className="block text-[12px] font-medium tracking-wide short:text-[11px]">{v.name}</span>
+                  <span className="block text-[10px] text-white/45 short:hidden">
                     {i + 1} · {vehicleStatus[v.id] === 'proxy' ? 'proxy' : vehicleStatus[v.id] === 'ready' ? 'Inspect' : 'loading…'}
                   </span>
                 </span>
               </button>
             );
           })}
+          <div className="mx-0.5 my-2 w-px shrink-0 bg-white/10" aria-hidden />
+          {/* jump to the open-air gallery (paintings and sculptures on the left side) */}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            data-control="gotoGallery"
+            onClick={() => {
+              if (document.pointerLockElement) document.exitPointerLock();
+              useShowroomStore.getState().gotoView(GALLERY_VIEW.position, GALLERY_VIEW.target);
+            }}
+            className="flex min-w-[150px] items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors [@media(pointer:coarse)]:min-w-[104px] [@media(pointer:coarse)]:gap-2 [@media(pointer:coarse)]:px-2 [@media(pointer:coarse)]:py-1.5 short:min-w-[78px] short:gap-1.5 short:py-1 hover:bg-white/8"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--accent)]/60 text-[var(--accent)] short:h-5 short:w-5">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <rect x="4" y="4" width="16" height="12" rx="1" />
+                <path d="M8 20l4-4 4 4M7 12l3-3 3 3 2-2 2 2" />
+              </svg>
+            </span>
+            <span className="leading-tight">
+              <span className="block text-[12px] font-medium tracking-wide short:text-[11px]">Gallery</span>
+              <span className="block text-[10px] text-white/45 short:hidden">Paintings & sculptures</span>
+            </span>
+          </button>
         </div>
       </div>
 
@@ -305,17 +361,7 @@ export function HUD() {
         </div>
       )}
 
-      {/* ---------- credits ---------- */}
-      <div className="pointer-events-auto absolute bottom-1 right-2 hidden text-[9px] text-white/35 md:block">
-        {MODEL_CREDITS.map((c, i) => (
-          <a key={c.href} href={c.href} target="_blank" rel="noreferrer" className="hover:text-white/70">
-            {i > 0 && " · "}
-            {c.text} ({c.license})
-          </a>
-        ))}
-        <span> · Textures & HDRI: Poly Haven (CC0)</span>
-      </div>
-
+      <Guide />
       <TouchJoystick />
       {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
     </div>
@@ -334,6 +380,7 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
     ['Esc', 'Back to Explore / exit the car'],
     ['Enter car (panel)', 'Sit in the driver seat · drag to look · scroll to zoom'],
     ['G / DRIVE button', 'Test drive the car you are standing at (Rosso Corsa)'],
+    ['E / DETAILS button', 'Details of the artwork you are standing at (gallery on the left)'],
     ['R', 'Reset camera'],
     ['F', 'Fullscreen'],
     ['Q', 'Cycle render quality (Auto / High / Balanced / Performance)'],
@@ -345,7 +392,7 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-label="Navigation help"
-        className={`w-full max-w-md rounded-2xl p-6 ${panel}`}
+        className={`max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl p-6 short:p-4 ${panel}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-5 flex items-center justify-between">
@@ -366,5 +413,47 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
         </dl>
       </div>
     </div>
+  );
+}
+
+/** Side panel with the story of an artwork from the open-air gallery. */
+function ArtPanel({ id }: { id: string }) {
+  const piece = getArtPiece(id);
+  if (!piece) return null;
+  const close = () => useShowroomStore.getState().openArt(null);
+  return (
+    <aside
+      role="dialog"
+      aria-label={`${piece.title} — details`}
+      data-panel="art"
+      className={`pointer-events-auto absolute right-3 top-24 max-h-[calc(100dvh-8rem)] w-[min(380px,calc(100vw-24px))] overflow-y-auto rounded-xl p-5 md:right-5 short:top-[46px] short:right-2 short:max-h-[calc(100dvh-104px)] short:w-[min(300px,calc(100vw-16px))] short:p-3 ${panel} animate-[artIn_.25s_ease-out]`}
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <div className="text-[10px] tracking-[0.3em] text-[var(--accent)]">OPEN-AIR GALLERY</div>
+          <h2 className="mt-1 text-xl font-light tracking-wide md:text-2xl">{piece.title}</h2>
+          <p className="mt-1 text-[12px] text-white/55">{piece.subtitle}</p>
+        </div>
+        <button type="button" onClick={close} aria-label="Close details" title="Close (Esc)" className="rounded-md p-1 text-white/60 hover:bg-white/10 hover:text-white">
+          <IconClose />
+        </button>
+      </div>
+      <p className="mt-4 text-[13px] leading-relaxed text-white/80 short:mt-2 short:text-[12px]">{piece.description}</p>
+      <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-white/10 pt-4">
+        {piece.facts.map((f) => (
+          <div key={f.label}>
+            <dt className="text-[9px] uppercase tracking-widest text-white/40">{f.label}</dt>
+            <dd className="mt-1 text-[12px]">{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-5 border-t border-white/10 pt-3 text-[11px] text-white/45">
+        3D scan:{' '}
+        <a href={piece.source.href} target="_blank" rel="noreferrer" className="text-white/70 underline decoration-white/30 hover:text-white">
+          {piece.source.name}
+        </a>{' '}
+        by {piece.source.author} ({piece.source.license})
+      </p>
+    </aside>
   );
 }

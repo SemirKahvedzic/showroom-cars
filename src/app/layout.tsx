@@ -5,8 +5,8 @@ import './globals.css';
 const sans = Manrope({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'Aurum Car Showroom — 3D',
-  description: 'Interactive WebGL luxury car showroom. Walk the gallery and inspect each vehicle in 3D.',
+  title: 'Villa — Open-Air Showroom',
+  description: 'An interactive WebGL open-air showroom on the piazza of Vallemira: inspect the cars, take one for a test drive and visit an open-air art gallery.',
 };
 
 export const viewport: Viewport = {

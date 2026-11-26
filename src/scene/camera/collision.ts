@@ -1,49 +1,35 @@
-import { BOUNDS, LAYOUT, PLATFORM } from '@/config/showroom';
+import { BOUNDS, CAR_COLLIDER_RADIUS } from '@/config/showroom';
+import { STAGE } from '@/config/piazza';
+import { ART_COLLIDER_RADIUS, ART_PIECES, EASEL_COLLIDER_RADIUS, PAINTINGS } from '@/config/gallery';
+import { NPC_COLLIDER_RADIUS, NPCS } from '@/config/npcs';
 import { VEHICLES } from '@/config/vehicles';
-import { LOUNGE } from '../furniture/Lounge';
 
 /** 2D (XZ-plane) colliders. The walker is a circle of radius PLAYER_RADIUS. */
 export type Collider =
   | { kind: 'box'; minX: number; maxX: number; minZ: number; maxZ: number }
   | { kind: 'circle'; x: number; z: number; r: number };
 
-const box = (cx: number, cz: number, w: number, d: number, pad = 0): Collider => ({
-  kind: 'box',
-  minX: cx - w / 2 - pad,
-  maxX: cx + w / 2 + pad,
-  minZ: cz - d / 2 - pad,
-  maxZ: cz + d / 2 + pad,
-});
-
 /** Builds the collider list from the same layout config the scene uses. */
 export function buildColliders(): Collider[] {
   const c: Collider[] = [];
-  // Vehicles + platforms
-  for (const v of VEHICLES) c.push({ kind: 'circle', x: v.position[0], z: v.position[2], r: PLATFORM.radius + 0.05 });
-  // Planters
-  for (const p of LAYOUT.planters) c.push({ kind: 'circle', x: p.x, z: p.z, r: LAYOUT.planterRadius + 0.1 });
-  // Columns
-  for (const [x, z] of LAYOUT.columns) c.push(box(x, z, LAYOUT.columnSize, LAYOUT.columnSize));
-  // Reception desk (+ chair zone behind it)
-  const r = LAYOUT.reception;
-  c.push(box(r.x + 0.4, r.z, r.depth + 0.8, r.length));
-  // Meeting room (closed glass box)
-  const mr = LAYOUT.meetingRoom;
-  c.push({ kind: 'box', minX: mr.minX, maxX: mr.maxX, minZ: mr.minZ, maxZ: mr.maxZ });
-  // Lounge furniture
-  const { x: lx, z: lz } = LAYOUT.lounge;
-  c.push(box(lx, lz + LOUNGE.sofa.offsetZ, LOUNGE.sofa.w, LOUNGE.sofa.d));
-  for (const [ax, az] of LOUNGE.armchair.offsets) c.push(box(lx + ax, lz + az, LOUNGE.armchair.w, LOUNGE.armchair.d));
-  c.push({ kind: 'circle', x: lx, z: lz + LOUNGE.table.offsetZ, r: LOUNGE.table.r });
-  for (const [sx, sz] of LOUNGE.sideTables.offsets) c.push({ kind: 'circle', x: lx + sx, z: lz + sz, r: LOUNGE.sideTables.r });
+  // cars on their carpets
+  for (const v of VEHICLES) c.push({ kind: 'circle', x: v.position[0], z: v.position[2], r: CAR_COLLIDER_RADIUS });
+  // stage (rotated box → bounding circle around deck + stairs)
+  c.push({ kind: 'circle', x: STAGE.position[0], z: STAGE.position[1], r: Math.hypot(STAGE.width, STAGE.depth) / 2 + 0.6 });
+  // art plinths of the open-air gallery
+  for (const a of ART_PIECES) c.push({ kind: 'circle', x: a.position[0], z: a.position[1], r: ART_COLLIDER_RADIUS });
+  // painting easels
+  for (const p of PAINTINGS) c.push({ kind: 'circle', x: p.position[0], z: p.position[1], r: EASEL_COLLIDER_RADIUS });
+  // visitors standing inside the barriers
+  for (const n of NPCS) if (n.collider) c.push({ kind: 'circle', x: n.position[0], z: n.position[1], r: NPC_COLLIDER_RADIUS });
   return c;
 }
 
-const WALL_MARGIN = 0.3; // wall thickness/feature panels
+const WALL_MARGIN = 0; // barriers are thin
 
 /**
  * Pushes the walker circle out of every collider (iterated for stable sliding
- * along corners) and clamps it inside the room. Mutates and returns `p`.
+ * along corners) and clamps it inside the barrier ring. Mutates and returns `p`.
  */
 export function resolveCollisions(p: { x: number; z: number }, radius: number, colliders: Collider[]) {
   for (let iter = 0; iter < 3; iter++) {

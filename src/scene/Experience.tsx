@@ -9,27 +9,20 @@ import { VEHICLES } from '@/config/vehicles';
 import { DEFAULT_PRESET, getPreset } from '@/config/lighting';
 import { QUALITY, TIER_ORDER, type QualitySetting } from '@/config/quality';
 import { selectTier, useShowroomStore } from '@/store/useShowroomStore';
-import { MaterialsProvider, TEXTURE_URLS } from './materials/MaterialsProvider';
 import { useEnvironment, useGLTF, useTexture } from '@react-three/drei';
 import { DRACO_PATH } from './vehicles/VehicleModel';
-import { Lighting, requestShadowUpdate } from './lighting/Lighting';
-import { DisplayLights } from './lighting/DisplayLights';
-import { Building } from './architecture/Building';
-import { Lounge } from './furniture/Lounge';
-import { Reception } from './furniture/Reception';
-import { Planters } from './furniture/Planters';
-import { Exterior } from './exterior/Exterior';
+import { requestShadowUpdate } from './lighting/shadows';
+import { PiazzaLighting } from './piazza/PiazzaLighting';
+import { Piazza } from './piazza/Piazza';
 import { Vehicle } from './vehicles/Vehicle';
 import { CameraRig } from './camera/CameraRig';
-import { ReflectionProbe } from './lighting/reflectionProbe';
 import { VehicleLightPool } from './vehicles/interaction/VehicleLightPool';
 import { vehicleRegistry } from './vehicles/registry';
 
 // Start every critical download in parallel as soon as this module loads, instead of
 // the nested-Suspense waterfall (textures → then HDR → then models) that let the
 // loader finish early and the lighting "switch on" a few seconds after entering.
-useTexture.preload(Object.values(TEXTURE_URLS));
-if (DEFAULT_PRESET.sky.skyReflectionIntensity > 0) useEnvironment.preload({ files: DEFAULT_PRESET.sky.hdri });
+useEnvironment.preload({ files: DEFAULT_PRESET.sky.hdri });
 useTexture.preload(DEFAULT_PRESET.sky.backdrop);
 for (const url of new Set(VEHICLES.map((v) => v.modelUrl))) useGLTF.preload(url, DRACO_PATH);
 
@@ -271,24 +264,16 @@ export default function Experience() {
       <ToneMappingSync mode={toneMapping} />
       <DprController maxDpr={profile.maxDpr} />
       <AutoQuality />
-      {/* aerial perspective for distant exterior geometry (≈1% at interior distances) */}
-      <fogExp2 attach="fog" args={[preset.sky.hazeColor, 0.0065]} />
+      {/* light evening haze over the far facades and bell towers */}
+      <fogExp2 attach="fog" args={[preset.sky.hazeColor, 0.0045]} />
       <Suspense fallback={null}>
-        <MaterialsProvider led={preset.led} glass={preset.glass}>
-          <Lighting preset={preset} />
-          <Building reflectionResolution={profile.reflectionResolution} exterior={preset.exterior.visible} />
-          <DisplayLights preset={preset} />
-          <Lounge />
-          <Reception />
-          <Planters />
-          {preset.exterior.visible && <Exterior />}
-          {VEHICLES.map((v) => (
-            <Vehicle key={v.id} config={v} />
-          ))}
-          <VehicleLightPool />
-          <ReflectionProbe />
-          <SceneReady />
-        </MaterialsProvider>
+        <PiazzaLighting preset={preset} shadowMapSize={tier === 'high' ? preset.sun.shadowMapSize : 2048} />
+        <Piazza />
+        {VEHICLES.map((v) => (
+          <Vehicle key={v.id} config={v} />
+        ))}
+        <VehicleLightPool />
+        <SceneReady />
       </Suspense>
       <WarmUp />
       <CameraRig />

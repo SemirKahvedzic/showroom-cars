@@ -33,8 +33,8 @@ export function LoadingScreen() {
       aria-live="polite"
     >
       <LogoMark className="mb-5 text-[var(--accent)]" width={84} height={32} />
-      <div className="text-sm tracking-[0.5em] text-white/90">AURUM</div>
-      <div className="mt-1 text-[10px] tracking-[0.35em] text-white/45">CAR SHOWROOM</div>
+      <div className="text-sm tracking-[0.5em] text-white/90">VILLA</div>
+      <div className="mt-1 text-[10px] tracking-[0.35em] text-white/45">OPEN-AIR SHOWROOM</div>
       <div className="mt-10 h-px w-64 overflow-hidden bg-white/10">
         <div className="h-full bg-[var(--accent)] transition-[width] duration-300" style={{ width: `${pct}%` }} />
       </div>

@@ -32,7 +32,7 @@ export function ShowroomApp() {
     return (
       <main className="flex h-dvh items-center justify-center bg-[#0b0a09] p-6 text-center text-white/80">
         <div>
-          <h1 className="text-lg tracking-[0.3em]">AURUM CAR SHOWROOM</h1>
+          <h1 className="text-lg tracking-[0.3em]">VILLA OPEN-AIR SHOWROOM</h1>
           <p className="mt-3 text-sm text-white/55">This experience requires WebGL 2. Please use a recent desktop browser with hardware acceleration enabled.</p>
         </div>
       </main>

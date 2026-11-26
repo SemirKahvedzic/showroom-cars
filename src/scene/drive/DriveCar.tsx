@@ -216,11 +216,17 @@ export function DriveCar({ track }: { track: Track }) {
     // ---------- input + simulation ----------
     const inp = input.poll(dt);
     sim.assists = ds.assists;
+    if (ds.autoSteer) {
+      // the driver only has pedals: steering is automatic, no handbrake
+      inp.steer = sim.gear < 0 ? 0 : autoSteer();
+      inp.handbrake = false;
+    }
     if (!paused) {
       track.query(sim.x, sim.z, s.hint, s.hit);
       sim.update(dt, inp, track.surface(s.hit));
       s.time += dt;
       collideWalls(dt);
+      if (ds.autoSteer) keepOnRoad();
     }
     track.query(sim.x, sim.z, s.hint, s.hit);
     s.hint = s.hit.index;
@@ -281,6 +287,55 @@ export function DriveCar({ track }: { track: Track }) {
     // ---------- camera ----------
     updateCamera(dt, ds.camera, speed);
   });
+
+  /**
+   * Pure-pursuit steering toward a point on the centreline ahead (look-ahead grows
+   * with speed). Returns the steering input −1…1 for the simulation, normalised by
+   * the speed-sensitive steering range the simulation applies.
+   */
+  function autoSteer() {
+    const s = st.current;
+    const spec = FERRARI_458_DRIVE;
+    const speed = Math.max(sim.speed, 3);
+    const la = track.wrap(s.hint + Math.round((6 + speed * 0.55) / track.step));
+    // aim a little toward the inside of upcoming bends (smoother line than the exact centre)
+    const k = track.curvature[la];
+    const inside = THREE.MathUtils.clamp(k * 40, -2, 2);
+    const tx = track.px[la] + track.tz[la] * inside;
+    const tz = track.pz[la] - track.tx[la] * inside;
+    const dx = tx - sim.x;
+    const dz = tz - sim.z;
+    const ld = Math.hypot(dx, dz);
+    const alpha = wrapAngle(Math.atan2(dx, dz) - sim.heading);
+    const L = rig.geo.a + rig.geo.b;
+    const delta = Math.atan2(2 * L * Math.sin(alpha), Math.max(ld, 1));
+    const kk = Math.min(1, Math.abs(sim.vx) / spec.highSpeedSteerAt);
+    const maxSteer = ((spec.maxSteerDeg + (spec.highSpeedSteerDeg - spec.maxSteerDeg) * Math.sqrt(kk)) * Math.PI) / 180;
+    return THREE.MathUtils.clamp(delta / maxSteer, -1, 1);
+  }
+
+  /** Auto-steer mode: the car can't leave the asphalt (soft edge, no bounce). */
+  function keepOnRoad() {
+    const s = st.current;
+    const h = track.query(sim.x, sim.z, s.hint);
+    const lim = track.halfWidth - 1.15;
+    const over = Math.abs(h.lateral) - lim;
+    if (over <= 0) return;
+    const sign = -Math.sign(h.lateral); // back toward the centre
+    const nx = h.nx * sign;
+    const nz = h.nz * sign;
+    sim.x += nx * over;
+    sim.z += nz * over;
+    // drop the velocity component that carries the car off the road, keep the rest
+    const v = sim.worldVelocity();
+    const vn = v.x * nx + v.z * nz;
+    if (vn < 0) sim.setWorldVelocity(v.x - vn * nx, v.z - vn * nz);
+    // turn the nose back along the road
+    const along = Math.atan2(h.tx, h.tz);
+    const fwd = sim.vx >= 0 ? along : along + Math.PI;
+    sim.heading += wrapAngle(fwd - sim.heading) * 0.15;
+    sim.r *= 0.7;
+  }
 
   function collideWalls(dt: number) {
     const s = st.current;

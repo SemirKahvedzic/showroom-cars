@@ -23,6 +23,8 @@ export function DriveApp() {
   useEffect(() => {
     const st = useDriveStore.getState();
     st.loadBest();
+    // phones / tablets: pedals only, the car steers itself and stays on the road
+    st.setAutoSteer(window.matchMedia('(pointer: coarse)').matches);
     // first visit: show the controls card once the car is on the grid
     st.setHelpOpen(true);
     return () => useDriveStore.getState().resetSession();

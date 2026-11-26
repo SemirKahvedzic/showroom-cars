@@ -99,7 +99,7 @@ export const FERRARI_458_DRIVE: DriveSpec = {
 
 /** Track layout: closed Catmull-Rom loop through these (x, z) points, in metres. */
 export const TRACK = {
-  name: 'Aurum Ring',
+  name: 'Villa Ring',
   points: [
     [-120, 0],
     [80, 0],

@@ -38,9 +38,9 @@ export interface VehicleConfig {
   ao?: { url: string; size: [number, number] };
   paint: PaintConfig;
   rimColor: string;
-  /** Platform center on the floor (y ignored). */
+  /** Car centre on the square (y ignored). */
   position: Vec3;
-  /** Car yaw on the platform (radians). */
+  /** Car yaw on its carpet (radians). */
   rotationY: number;
   /** Real-world length the model is normalized to (m). */
   targetLength: number;
@@ -73,8 +73,8 @@ export const VEHICLES: VehicleConfig[] = [
     modelUrl: CAR_CONCEPT.url,
     paint: { color: '#c9cdd2', metalness: 0.85, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.03 },
     rimColor: '#1a1a1c',
-    position: [-10, 0, -4],
-    rotationY: -0.62,
+    position: [-11, 0, -2],
+    rotationY: 0.55,
     targetLength: CAR_CONCEPT.lengthMeters,
     modelYawOffset: 0,
     nodes: { body: [], glass: [], details: [] },
@@ -94,8 +94,8 @@ export const VEHICLES: VehicleConfig[] = [
     ao: FERRARI_AO,
     paint: { color: '#8f0a10', metalness: 0.55, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.02 },
     rimColor: '#2a2a2c',
-    position: [0, 0, -4],
-    rotationY: -0.62,
+    position: [0, 0, -5.5],
+    rotationY: -0.35,
     targetLength: 4.55,
     modelYawOffset: Math.PI,
     nodes: FERRARI_NODES,
@@ -115,8 +115,8 @@ export const VEHICLES: VehicleConfig[] = [
     ao: FERRARI_AO,
     paint: { color: '#0c0c0e', metalness: 0.7, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.02 },
     rimColor: '#3a3a3d',
-    position: [10, 0, -4],
-    rotationY: -0.62,
+    position: [11, 0, -2],
+    rotationY: -0.95,
     targetLength: 4.55,
     modelYawOffset: Math.PI,
     nodes: FERRARI_NODES,
@@ -130,12 +130,3 @@ export const VEHICLES: VehicleConfig[] = [
 ];
 
 export const getVehicle = (id: string | null) => VEHICLES.find((v) => v.id === id) ?? null;
-
-export const MODEL_CREDITS = [
-  { text: CAR_CONCEPT.credit.text.split(',')[0], href: CAR_CONCEPT.credit.href, license: CAR_CONCEPT.credit.license },
-  {
-    text: 'Car model: “Ferrari 458 Italia” by vicent091036',
-    href: 'https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6',
-    license: 'CC-BY 4.0',
-  },
-];

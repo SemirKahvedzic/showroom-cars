@@ -33,7 +33,7 @@ import {
   IconTrunk,
 } from "@/ui/icons";
 import { isDrivable } from "@/config/drive";
-import { requestShadowUpdate } from "../../lighting/Lighting";
+import { requestShadowUpdate } from "../../lighting/shadows";
 import { vehicleRegistry } from "../registry";
 import { CarController } from "./CarController";
 
@@ -290,7 +290,7 @@ function Hotspots({
                 <path d="M7 5l12 7-12 7z" />
               </svg>
               DRIVE
-              <kbd className="rounded-md border border-current/40 px-1.5 py-0.5 font-sans text-[9px] tracking-normal opacity-80">
+              <kbd className="rounded-md border border-current/40 px-1.5 py-0.5 font-sans text-[9px] tracking-normal opacity-80 [@media(pointer:coarse)]:hidden">
                 G
               </kbd>
             </button>

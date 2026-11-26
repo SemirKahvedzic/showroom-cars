@@ -12,14 +12,16 @@ const UA = { 'User-Agent': 'showroom-asset-fetch/1.0' };
 
 /** Poly Haven textures: id -> target max resolution of the optimized output. */
 const TEXTURES = [
-  { id: 'smoked_walnut_veneer', role: 'Wood slat panels / accents', size: 1024 },
-  { id: 'brown_leather', role: 'Leather lounge furniture', size: 1024 },
-  { id: 'poly_wool_herringbone', role: 'Lounge rug', size: 1024 },
-  { id: 'brushed_concrete', role: 'Planters / exterior paving detail', size: 1024 },
+  { id: 'cobblestone_pavement', role: 'Piazza stone paving', size: 2048 },
+  { id: 'clay_roof_tiles_02', role: 'Piazza terracotta roofs', size: 1024 },
+  { id: 'plastered_wall_03', role: 'Piazza facade plaster (tinted per building)', size: 2048 },
+  { id: 'pine_bark', role: 'Umbrella pine trunks and limbs', size: 1024 },
+  { id: 'roof_planks', role: 'Eaves: rafters, soffit planks, fascia, flower boxes', size: 1024 },
+  { id: 'forrest_ground_01', role: 'Tree beds: soil with pine needles and twigs', size: 1024 },
 ];
 const HDRIS = [
-  { id: 'sunset_fairway', role: 'Golden hour preset: environment lighting + exterior backdrop' },
-  { id: 'moonlit_golf', role: 'Night preset (default): dark exterior backdrop + reflections' },
+  { id: 'the_sky_is_on_fire', role: 'Piazza sunset: environment lighting + sky backdrop' },
+  { id: 'sunset_fairway', role: 'Test drive track: environment lighting + sky backdrop' },
 ];
 
 async function get(url) {
@@ -127,6 +129,16 @@ async function main() {
     ...TEXTURES.map((t) => `| ${t.id} | ${t.role} | https://polyhaven.com/a/${t.id} | public/textures/${t.id}/ (diff/nor/rough JPG, ≤${t.size}px) |`),
     ...HDRIS.map((h) => `| ${h.id} | ${h.role} | https://polyhaven.com/a/${h.id} | public/hdri/${h.id}_1k.hdr (lighting), ${h.id}_bg.jpg (4096×2048 backdrop) |`),
     '',
+    '## Piazza: models, artworks, video',
+    '',
+    '| File | Source | Author | License |',
+    '|---|---|---|---|',
+    '| models/lion_head.glb (fountain spouts) | Poly Haven — https://polyhaven.com/a/lion_head (prepared by scripts/prepare-polyhaven-models.mjs) | Poly Haven | CC0 |',
+    '| models/art/*.glb (6 sculptures) | Poly Haven — marble_bust_01 (Rico Cilliers), horse_statue_01 (Rico Cilliers), gothic_statue (Benny Weimer), bull_head (Tina), bronze_whale_statue (Tina), antique_ceramic_vase_01 (James Ray Cock) | see left | CC0 |',
+    '| art/*.jpg (6 paintings) | Wikimedia Commons (scripts/fetch-paintings.mjs): Botticelli, Leonardo da Vinci, Raphael, Caravaggio, Monet, Van Gogh | the artists | Public domain (PD-Art) |',
+    '| video/led/clip1–6.webm (stage LED wall) | Wikimedia Commons, 480p transcodes (scripts/fetch-led-video.mjs, list in video/led/clips.json) | Alexis Clips (CC BY 4.0), TP Tour / Scuderia Alfa Romeo Tirol (CC BY 3.0), VSV Viaggisportvacanze (CC BY-SA 4.0) | CC BY / CC BY-SA |',
+    '| host/host.jpg (guide avatar) | Portrait of the project owner, used with permission | — | All rights reserved |',
+    '',
     '## Libraries',
     '',
     '| File | Source | License |',
@@ -135,9 +147,9 @@ async function main() {
     '',
     '## Procedural (generated in code, no external source)',
     '',
-    '- Polished ceramic floor tiles (warm greige, 120×120 cm): canvas-generated in `src/scene/materials/proceduralTextures.ts`.',
-    '- Black marble (feature wall, reception desk, coffee table): canvas-generated veined texture in `src/scene/materials/proceduralTextures.ts`.',
-    '- Furniture, olive trees, planters, architecture, exterior trees/hedges/hills: modelled procedurally in `src/scene/`.',
+    '- Piazza facades (windows, shutters, arcades), striped church front, banners, press walls, LED wall, carpets: canvas-generated in `src/scene/piazza/textures.ts`.',
+    '- Buildings, church, fountain, umbrella pines, stage, barriers, bunting, café furniture: modelled procedurally in `src/scene/piazza/`.',
+    '- Test track, kerbs, barriers, trees: generated in `src/scene/drive/`.',
     '- Logo: original vector shape, not a real brand.',
     '',
   ];

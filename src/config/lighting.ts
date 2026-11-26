@@ -64,38 +64,36 @@ export const GOLDEN_HOUR: LightingPreset = {
 };
 
 /**
- * Default: evening showroom. Bright warm interior, dark exterior (moonlit golf
- * course), glass mirrors the lit interior the way real glazing does at night.
+ * Open-air piazza at sunset (default). Sky: Poly Haven "the_sky_is_on_fire" — the
+ * same HDRI the Vallemira scene uses. Interior-only fields are unused here.
  */
-export const NIGHT: LightingPreset = {
-  id: 'night',
-  label: 'Night',
+export const PIAZZA_SUNSET: LightingPreset = {
+  id: 'piazza-sunset',
+  label: 'Piazza Sunset',
   sky: {
-    hdri: '/hdri/moonlit_golf_1k.hdr',
-    backdrop: '/hdri/moonlit_golf_bg.jpg',
-    sunUV: [0.551, 0.266],
-    sunAzimuthDeg: -120,
-    backgroundIntensity: 0.04, // outside visibility 0.04
-    environmentIntensity: 1.6,
-    hazeColor: '#020306',
-    skyReflectionIntensity: 0, // no outside light in reflections either
+    hdri: '/hdri/the_sky_is_on_fire_1k.hdr',
+    backdrop: '/hdri/the_sky_is_on_fire_bg.jpg',
+    sunUV: [0.655, 0.47],
+    sunAzimuthDeg: -128,
+    backgroundIntensity: 1.0,
+    environmentIntensity: 1.25,
+    hazeColor: '#b9918e',
+    skyReflectionIntensity: 1,
   },
-  sun: { color: '#9db2ff', intensity: 0, shadowMapSize: 2048 },
-  hemisphere: { sky: '#ffe2c0', ground: '#3a2f26', intensity: 1.05 },
-  led: { color: '#ffd29c', intensity: 7 },
-  carSpot: { color: '#fff3e2', intensity: 30, angle: 0.62, penumbra: 0.7 },
-  lamps: { color: '#ffb466', intensity: 2.2 },
-  bloom: { intensity: 0.55, threshold: 1.2 },
-  platformLed: 0.5, // podium lighting at 50 %
-  interior: { ceilingGlow: '#3a3229', panelIntensity: 3.5, fill: 1 },
-  // everything beyond the glass at 0.04: backdrop, materials, IBL share, outdoor lamps
-  exterior: { visible: true, envIntensity: 0.04, dim: 0.04, hillBase: '#07080c', hillTop: '#10131c' },
-  // sRGB #55575b ≈ 9 % linear reflectance: subtle interior reflections on the glazing
-  glass: { reflection: '#55575b', opacity: 0.1 },
+  sun: { color: '#ffbe88', intensity: 3.6, shadowMapSize: 4096 },
+  hemisphere: { sky: '#f6d6c4', ground: '#7a6450', intensity: 0.9 },
+  led: { color: '#ffd29c', intensity: 5 },
+  carSpot: { color: '#fff1de', intensity: 0, angle: 0.6, penumbra: 0.7 },
+  lamps: { color: '#ffb466', intensity: 1.2 },
+  bloom: { intensity: 0.4, threshold: 1.15 },
+  platformLed: 0,
+  interior: { ceilingGlow: '#000000', panelIntensity: 0, fill: 0 },
+  exterior: { visible: true, envIntensity: 1, dim: 1, hillBase: '#3b3a4a', hillTop: '#6a5f70' },
+  glass: { reflection: '#16181b', opacity: 0.16 },
 };
 
-export const LIGHTING_PRESETS: LightingPreset[] = [NIGHT, GOLDEN_HOUR];
-export const DEFAULT_PRESET = NIGHT;
+export const LIGHTING_PRESETS: LightingPreset[] = [PIAZZA_SUNSET];
+export const DEFAULT_PRESET = PIAZZA_SUNSET;
 export const getPreset = (id: string) => LIGHTING_PRESETS.find((p) => p.id === id) ?? DEFAULT_PRESET;
 
 /** Converts panorama sun UV + desired world azimuth into env rotation and sun direction. */

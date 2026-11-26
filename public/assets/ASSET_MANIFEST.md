@@ -15,12 +15,24 @@ Ferrari: cars 2 and 3 (display only); paint colors are applied at runtime from `
 
 | Asset | Use | Page | Optimized output |
 |---|---|---|---|
-| smoked_walnut_veneer | Wood slat panels / accents | https://polyhaven.com/a/smoked_walnut_veneer | public/textures/smoked_walnut_veneer/ (diff/nor/rough JPG, ≤1024px) |
-| brown_leather | Leather lounge furniture | https://polyhaven.com/a/brown_leather | public/textures/brown_leather/ (diff/nor/rough JPG, ≤1024px) |
-| poly_wool_herringbone | Lounge rug | https://polyhaven.com/a/poly_wool_herringbone | public/textures/poly_wool_herringbone/ (diff/nor/rough JPG, ≤1024px) |
-| brushed_concrete | Planters / exterior paving detail | https://polyhaven.com/a/brushed_concrete | public/textures/brushed_concrete/ (diff/nor/rough JPG, ≤1024px) |
-| sunset_fairway | Golden hour preset: environment lighting + exterior backdrop | https://polyhaven.com/a/sunset_fairway | public/hdri/sunset_fairway_1k.hdr (lighting), sunset_fairway_bg.jpg (4096×2048 backdrop) |
-| moonlit_golf | Night preset (default): dark exterior backdrop + reflections | https://polyhaven.com/a/moonlit_golf | public/hdri/moonlit_golf_1k.hdr (lighting), moonlit_golf_bg.jpg (4096×2048 backdrop) |
+| cobblestone_pavement | Piazza stone paving | https://polyhaven.com/a/cobblestone_pavement | public/textures/cobblestone_pavement/ (diff/nor/rough JPG, ≤2048px) |
+| clay_roof_tiles_02 | Piazza terracotta roofs | https://polyhaven.com/a/clay_roof_tiles_02 | public/textures/clay_roof_tiles_02/ (diff/nor/rough JPG, ≤1024px) |
+| plastered_wall_03 | Piazza facade plaster (tinted per building) | https://polyhaven.com/a/plastered_wall_03 | public/textures/plastered_wall_03/ (diff/nor/rough JPG, ≤2048px) |
+| pine_bark | Umbrella pine trunks and limbs | https://polyhaven.com/a/pine_bark | public/textures/pine_bark/ (diff/nor/rough JPG, ≤1024px) |
+| roof_planks | Eaves: rafters, soffit planks, fascia, flower boxes | https://polyhaven.com/a/roof_planks | public/textures/roof_planks/ (diff/nor/rough JPG, ≤1024px) |
+| forrest_ground_01 | Tree beds: soil with pine needles and twigs | https://polyhaven.com/a/forrest_ground_01 | public/textures/forrest_ground_01/ (diff/nor/rough JPG, ≤1024px) |
+| the_sky_is_on_fire | Piazza sunset: environment lighting + sky backdrop | https://polyhaven.com/a/the_sky_is_on_fire | public/hdri/the_sky_is_on_fire_1k.hdr (lighting), the_sky_is_on_fire_bg.jpg (4096×2048 backdrop) |
+| sunset_fairway | Test drive track: environment lighting + sky backdrop | https://polyhaven.com/a/sunset_fairway | public/hdri/sunset_fairway_1k.hdr (lighting), sunset_fairway_bg.jpg (4096×2048 backdrop) |
+
+## Piazza: models, artworks, video
+
+| File | Source | Author | License |
+|---|---|---|---|
+| models/lion_head.glb (fountain spouts) | Poly Haven — https://polyhaven.com/a/lion_head (prepared by scripts/prepare-polyhaven-models.mjs) | Poly Haven | CC0 |
+| models/art/*.glb (6 sculptures) | Poly Haven — marble_bust_01 (Rico Cilliers), horse_statue_01 (Rico Cilliers), gothic_statue (Benny Weimer), bull_head (Tina), bronze_whale_statue (Tina), antique_ceramic_vase_01 (James Ray Cock) | see left | CC0 |
+| art/*.jpg (6 paintings) | Wikimedia Commons (scripts/fetch-paintings.mjs): Botticelli, Leonardo da Vinci, Raphael, Caravaggio, Monet, Van Gogh | the artists | Public domain (PD-Art) |
+| video/led/clip1–6.webm (stage LED wall) | Wikimedia Commons, 480p transcodes (scripts/fetch-led-video.mjs, list in video/led/clips.json) | Alexis Clips (CC BY 4.0), TP Tour / Scuderia Alfa Romeo Tirol (CC BY 3.0), VSV Viaggisportvacanze (CC BY-SA 4.0) | CC BY / CC BY-SA |
+| host/host.jpg (guide avatar) | Portrait of the project owner, used with permission | — | All rights reserved |
 
 ## Libraries
 
@@ -30,7 +42,7 @@ Ferrari: cars 2 and 3 (display only); paint colors are applied at runtime from `
 
 ## Procedural (generated in code, no external source)
 
-- Polished ceramic floor tiles (warm greige, 120×120 cm): canvas-generated in `src/scene/materials/proceduralTextures.ts`.
-- Black marble (feature wall, reception desk, coffee table): canvas-generated veined texture in `src/scene/materials/proceduralTextures.ts`.
-- Furniture, olive trees, planters, architecture, exterior trees/hedges/hills: modelled procedurally in `src/scene/`.
+- Piazza facades (windows, shutters, arcades), striped church front, banners, press walls, LED wall, carpets: canvas-generated in `src/scene/piazza/textures.ts`.
+- Buildings, church, fountain, umbrella pines, stage, barriers, bunting, café furniture: modelled procedurally in `src/scene/piazza/`.
+- Test track, kerbs, barriers, trees: generated in `src/scene/drive/`.
 - Logo: original vector shape, not a real brand.

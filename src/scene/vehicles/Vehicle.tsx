@@ -1,16 +1,16 @@
 'use client';
 import { Suspense, useCallback } from 'react';
 import type * as THREE from 'three';
-import { PLATFORM } from '@/config/showroom';
+import { CARPET } from '@/config/piazza';
 import type { VehicleConfig } from '@/config/vehicles';
 import { useShowroomStore } from '@/store/useShowroomStore';
 import { AssetErrorBoundary } from '../utils/ErrorBoundary';
-import { DisplayPlatform } from './DisplayPlatform';
+import { Carpet } from '../piazza/Event';
 import { ProxyCar } from './ProxyCar';
 import { VehicleModel } from './VehicleModel';
 import { vehicleRegistry } from './registry';
 
-/** One exhibition slot: platform + car (GLB or proxy fallback) + selection hit volume. */
+/** One exhibition slot: red carpet + car (GLB or proxy fallback) + selection hit volume. */
 export function Vehicle({ config }: { config: VehicleConfig }) {
   const highlight = useShowroomStore((s) => s.hoveredId === config.id || s.selectedId === config.id);
   const report = useShowroomStore((s) => s.reportAssetError);
@@ -18,8 +18,10 @@ export function Vehicle({ config }: { config: VehicleConfig }) {
 
   return (
     <group name={`vehicle-${config.id}`} position={[config.position[0], 0, config.position[2]]}>
-      <DisplayPlatform highlight={highlight} />
-      <group position-y={PLATFORM.height} rotation-y={config.rotationY}>
+      <group rotation-y={config.rotationY}>
+        <Carpet highlight={highlight} />
+      </group>
+      <group position-y={CARPET.height} rotation-y={config.rotationY}>
         <AssetErrorBoundary
           onError={() => report(`Model for “${config.name}” failed to load — showing a procedural proxy.`)}
           fallback={<ProxyCar config={config} />}
@@ -29,9 +31,9 @@ export function Vehicle({ config }: { config: VehicleConfig }) {
           </Suspense>
         </AssetErrorBoundary>
       </group>
-      {/* invisible selection volume (raycast only) covering platform + car */}
-      <mesh ref={hitRef} position-y={0.75} visible={false}>
-        <cylinderGeometry args={[PLATFORM.radius, PLATFORM.radius, 1.5, 24]} />
+      {/* invisible selection volume (raycast only) covering carpet + car */}
+      <mesh ref={hitRef} position-y={0.75} rotation-y={config.rotationY} visible={false}>
+        <boxGeometry args={[CARPET.width, 1.5, CARPET.length]} />
         <meshBasicMaterial />
       </mesh>
     </group>

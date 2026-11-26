@@ -31,6 +31,11 @@ interface DriveState {
   headlights: boolean;
   /** traction + stability control */
   assists: boolean;
+  /**
+   * Touch devices: the car steers itself along the road and can't leave the asphalt —
+   * the driver only works the throttle and brake pedals.
+   */
+  autoSteer: boolean;
   /** lap timing (seconds) */
   lapCount: number;
   lastLap: number | null;
@@ -49,6 +54,7 @@ interface DriveState {
   toggleMute: () => void;
   toggleHeadlights: () => void;
   toggleAssists: () => void;
+  setAutoSteer: (v: boolean) => void;
   finishLap: (time: number) => void;
   /** `grid`: back to the start; otherwise put the car back on track where it is */
   requestReset: (grid: boolean) => void;
@@ -65,6 +71,7 @@ export const useDriveStore = create<DriveState>((set) => ({
   muted: false,
   headlights: false,
   assists: true,
+  autoSteer: false,
   lapCount: 0,
   lastLap: null,
   bestLap: null,
@@ -80,6 +87,7 @@ export const useDriveStore = create<DriveState>((set) => ({
   toggleMute: () => set((s) => ({ muted: !s.muted })),
   toggleHeadlights: () => set((s) => ({ headlights: !s.headlights })),
   toggleAssists: () => set((s) => ({ assists: !s.assists })),
+  setAutoSteer: (autoSteer) => set({ autoSteer }),
   finishLap: (time) =>
     set((s) => {
       const newBest = s.bestLap === null || time < s.bestLap;

@@ -60,7 +60,9 @@ export function MobileGate() {
     return () => window.removeEventListener('pointerup', onFirstTouch, { capture: true });
   }, [armed]);
 
-  if (!isTouch || !portrait) return null;
+  // phones must be in landscape; tablets (shorter side ≥ 600 px) may stay in portrait
+  const isPhone = typeof window !== 'undefined' && Math.min(window.screen.width, window.screen.height) < 600;
+  if (!isTouch || !portrait || !isPhone) return null;
   return (
     <div className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-[#0b0a09] text-white/80" role="alert">
       <svg viewBox="0 0 64 64" width="72" height="72" fill="none" stroke="currentColor" strokeWidth="2" className="animate-[spin_2.4s_ease-in-out_infinite] text-[var(--accent)]" aria-hidden>

@@ -44,7 +44,9 @@ export type CameraCommand =
   | { kind: 'explore'; nonce: number }
   | { kind: 'reset'; nonce: number }
   | { kind: 'enterCar'; id: string; nonce: number }
-  | { kind: 'exitCar'; nonce: number };
+  | { kind: 'exitCar'; nonce: number }
+  /** walk (fly) the visitor to a spot on the square, looking at a target (guided tour) */
+  | { kind: 'goto'; position: [number, number, number]; target: [number, number, number]; nonce: number };
 
 export type VehicleStatus = 'loading' | 'ready' | 'proxy';
 
@@ -74,6 +76,12 @@ interface ShowroomState {
   /** Car the camera is inside (interior mode or entering/exiting). */
   occupiedCarId: string | null;
   cars: Record<string, CarState>;
+  /** Art piece the walker is standing at and looking at (open-air gallery). */
+  nearbyArtId: string | null;
+  setNearbyArt: (id: string | null) => void;
+  /** Art piece whose details panel is open. */
+  artPanelId: string | null;
+  openArt: (id: string | null) => void;
   /** Car the user asked to test-drive; the HUD navigates to the track. */
   driveRequest: string | null;
   requestDrive: (id: string) => void;
@@ -94,6 +102,7 @@ interface ShowroomState {
   inspectVehicle: (id: string) => void;
   exploreMode: () => void;
   resetCamera: () => void;
+  gotoView: (position: [number, number, number], target: [number, number, number]) => void;
   setMode: (mode: CameraMode) => void;
   setHovered: (id: string | null) => void;
   setPointerLocked: (v: boolean) => void;
@@ -132,6 +141,10 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
   cars: {},
   driveRequest: null,
   requestDrive: (driveRequest) => set({ driveRequest }),
+  nearbyArtId: null,
+  setNearbyArt: (nearbyArtId) => set({ nearbyArtId }),
+  artPanelId: null,
+  openArt: (artPanelId) => set({ artPanelId }),
 
   enterCar: (id) => set({ selectedId: id, cameraCommand: { kind: 'enterCar', id, nonce: ++nonce } }),
   exitCar: () => set({ cameraCommand: { kind: 'exitCar', nonce: ++nonce } }),
@@ -176,6 +189,7 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
   inspectVehicle: (id) => set({ selectedId: id, cameraCommand: { kind: 'inspect', id, nonce: ++nonce } }),
   exploreMode: () => set({ selectedId: null, cameraCommand: { kind: 'explore', nonce: ++nonce } }),
   resetCamera: () => set({ selectedId: null, cameraCommand: { kind: 'reset', nonce: ++nonce } }),
+  gotoView: (position, target) => set({ selectedId: null, artPanelId: null, cameraCommand: { kind: 'goto', position, target, nonce: ++nonce } }),
   setMode: (mode) => set({ mode }),
   setHovered: (hoveredId) => set({ hoveredId }),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
@@ -200,6 +214,8 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
       assetErrors: [],
       cameraCommand: null,
       driveRequest: null,
+      nearbyArtId: null,
+      artPanelId: null,
     }),
   setVehicleStatus: (id, s) => set((st) => ({ vehicleStatus: { ...st.vehicleStatus, [id]: s } })),
   reportAssetError: (msg) =>

@@ -34,12 +34,12 @@ function HudButton({ label, onClick, children, active, shortcut }: { label: stri
       title={shortcut ? `${label} (${shortcut})` : label}
       aria-label={label}
       aria-pressed={active}
-      className={`flex h-10 shrink-0 items-center gap-2 rounded-lg px-2.5 text-[12px] tracking-wide transition-colors sm:px-3 ${
+      className={`flex h-10 shrink-0 items-center gap-2 rounded-lg px-2.5 text-[12px] tracking-wide transition-colors sm:px-3 short:h-8 short:px-2 ${
         active ? 'bg-[var(--accent)]/90 text-black' : 'text-white/80 hover:bg-white/10 hover:text-white'
       }`}
     >
       {children}
-      <span className="hidden md:inline">{label}</span>
+      <span className="hidden md:inline short:hidden">{label}</span>
     </button>
   );
 }
@@ -106,9 +106,9 @@ function Telemetry() {
   return (
     <>
       {/* lap timing (top left, under the logo) */}
-      <div className={`absolute left-3 top-[76px] w-[200px] rounded-xl px-4 py-3 md:left-5 md:top-[88px] ${panel}`}>
+      <div className={`absolute left-3 top-[76px] w-[200px] rounded-xl px-4 py-3 md:left-5 md:top-[88px] short:left-2 short:top-[46px] short:w-[150px] short:px-3 short:py-1.5 ${panel}`}>
         <div className="text-[9px] tracking-[0.3em] text-white/45">LAP {lapCount + 1}</div>
-        <span ref={lap} className="mt-0.5 block text-[22px] font-light tabular-nums tracking-wide">
+        <span ref={lap} className="mt-0.5 block text-[22px] font-light tabular-nums tracking-wide short:text-[16px]">
           –:––.–––
         </span>
         <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-white/10 pt-2 text-[11px]">
@@ -134,17 +134,17 @@ function Telemetry() {
       />
 
       {/* speedometer (bottom right) */}
-      <div className={`absolute bottom-4 right-3 w-[230px] rounded-2xl px-5 pb-4 pt-3 md:bottom-6 md:right-6 [@media(pointer:coarse)]:bottom-auto [@media(pointer:coarse)]:top-[150px] ${panel}`}>
+      <div className={`absolute bottom-4 right-3 w-[230px] rounded-2xl px-5 pb-4 pt-3 md:bottom-6 md:right-6 [@media(pointer:coarse)]:bottom-4 [@media(pointer:coarse)]:left-1/2 [@media(pointer:coarse)]:right-auto [@media(pointer:coarse)]:w-[200px] [@media(pointer:coarse)]:-translate-x-1/2 [@media(pointer:coarse)]:py-2 short:bottom-2 short:w-[168px] short:px-3 short:py-1.5 ${panel}`}>
         <div className="flex items-end justify-between">
           <div>
-            <span ref={speed} className="text-[52px] font-extralight leading-none tabular-nums">
+            <span ref={speed} className="text-[52px] font-extralight leading-none tabular-nums short:text-[32px]">
               0
             </span>
             <span className="ml-1.5 text-[10px] tracking-[0.25em] text-white/50">KM/H</span>
           </div>
           <div className="text-right">
             <div className="text-[9px] tracking-[0.3em] text-white/45">GEAR</div>
-            <span ref={gear} className="text-[34px] font-light leading-none text-[var(--accent)]">
+            <span ref={gear} className="text-[34px] font-light leading-none text-[var(--accent)] short:text-[22px]">
               1
             </span>
           </div>
@@ -192,7 +192,7 @@ function MiniMap({ dotRef }: { dotRef: React.RefObject<SVGGElement | null> }) {
   const nx = track.tz[0];
   const nz = -track.tx[0];
   return (
-    <div className={`absolute right-3 top-[76px] hidden rounded-xl p-2 sm:block md:right-5 md:top-[88px] ${panel}`}>
+    <div className={`absolute right-3 top-[76px] hidden rounded-xl p-2 sm:block md:right-5 md:top-[88px] [@media(pointer:coarse)_and_(max-height:520px)]:hidden ${panel}`}>
       {/* plain x → right, z → down: the top view rotated 180° (not mirrored) */}
       <svg viewBox={box} width="170" height="130" aria-label={`${TRACK.name} map`}>
         <path d={d} fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth={16} strokeLinejoin="round" />
@@ -235,6 +235,33 @@ function TouchControls() {
     `flex touch-none select-none items-center justify-center rounded-2xl border text-[11px] tracking-[0.25em] backdrop-blur-sm transition-colors ${
       on ? 'border-[var(--accent)] bg-[var(--accent)]/40' : 'border-white/20 bg-black/35'
     }`;
+  const autoSteer = useDriveStore((st) => st.autoSteer);
+  if (autoSteer) {
+    // pedals only: the car steers itself along the road
+    const pedal = (on: boolean) =>
+      `flex touch-none select-none flex-col items-center justify-end overflow-hidden rounded-[18px] border-2 pb-2 text-[10px] font-semibold tracking-[0.25em] shadow-[0_10px_30px_rgba(0,0,0,0.45)] backdrop-blur-sm transition-[transform,background-color] duration-75 ${
+        on ? 'scale-[0.96] border-[var(--accent)] bg-[var(--accent)]/45' : 'border-white/25 bg-black/45'
+      }`;
+    const ridges = (
+      <span className="pointer-events-none absolute inset-x-3 top-3 bottom-8 flex flex-col justify-between" aria-hidden>
+        {Array.from({ length: 4 }, (_, i) => (
+          <span key={i} className="h-1.5 rounded-full bg-white/20" />
+        ))}
+      </span>
+    );
+    return (
+      <>
+        <button type="button" data-control="brakePedal" aria-label="Brake (hold at a standstill to reverse)" className={`${pedal(!!held.brake)} pointer-events-auto absolute bottom-4 left-4 h-24 w-[76px] md:h-28 md:w-20 short:bottom-2 short:left-2 short:h-[84px] short:w-16`} {...bind('brake')}>
+          {ridges}
+          BRAKE
+        </button>
+        <button type="button" data-control="gasPedal" aria-label="Throttle" className={`${pedal(!!held.throttle)} pointer-events-auto absolute bottom-4 right-4 h-28 w-[76px] md:h-32 md:w-20 short:bottom-2 short:right-2 short:h-[100px] short:w-16`} {...bind('throttle')}>
+          {ridges}
+          GAS
+        </button>
+      </>
+    );
+  }
   return (
     <>
       <div className="pointer-events-auto absolute bottom-5 left-5 flex gap-3">
@@ -260,6 +287,14 @@ function TouchControls() {
   );
 }
 
+const TOUCH_HELP_ROWS: [string, string][] = [
+  ['GAS', 'Hold to accelerate'],
+  ['BRAKE', 'Hold to brake · hold at a standstill to reverse'],
+  ['Steering', 'Automatic: the car follows the road and can’t leave it'],
+  ['Camera button', 'Chase · far · cockpit · bonnet'],
+  ['Reset car', 'Back on the track'],
+];
+
 const HELP_ROWS: [string, string][] = [
   ['W / ↑', 'Throttle'],
   ['S / ↓', 'Brake · hold at a standstill to reverse'],
@@ -277,7 +312,7 @@ const HELP_ROWS: [string, string][] = [
 function HelpCard({ onClose }: { onClose: () => void }) {
   return (
     <div className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-black/45 p-4" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Driving controls" className={`w-full max-w-md rounded-2xl p-6 ${panel}`} onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="Driving controls" className={`max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl p-6 short:p-4 ${panel}`} onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-[12px] tracking-[0.35em] text-white/80">DRIVING CONTROLS</h2>
           <button type="button" onClick={onClose} aria-label="Close help" className="rounded-md p-1 text-white/60 hover:bg-white/10 hover:text-white">
@@ -285,7 +320,7 @@ function HelpCard({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <dl className="space-y-2.5">
-          {HELP_ROWS.map(([k, v]) => (
+          {(useDriveStore.getState().autoSteer ? TOUCH_HELP_ROWS : HELP_ROWS).map(([k, v]) => (
             <div key={k} className="flex items-center justify-between gap-6 text-[12px]">
               <dt>
                 <kbd className="rounded border border-white/15 bg-white/5 px-2 py-0.5 font-sans text-[11px] text-white/85">{k}</kbd>
@@ -307,7 +342,7 @@ function PauseMenu({ onLeave }: { onLeave: () => void }) {
   const item = 'w-full rounded-full border border-white/15 py-2.5 text-[12px] tracking-[0.3em] transition-colors hover:bg-white/10';
   return (
     <div className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-black/55 p-4">
-      <div role="dialog" aria-modal="true" aria-label="Paused" className={`flex w-full max-w-xs flex-col gap-3 rounded-2xl p-6 text-center ${panel}`}>
+      <div role="dialog" aria-modal="true" aria-label="Paused" className={`flex max-h-[92dvh] w-full max-w-xs flex-col gap-3 overflow-y-auto rounded-2xl p-6 text-center short:gap-2 short:p-4 ${panel}`}>
         <h2 className="mb-2 text-[12px] tracking-[0.4em] text-white/70">PAUSED</h2>
         <button type="button" className="w-full rounded-full bg-[var(--accent)] py-2.5 text-[12px] font-semibold tracking-[0.3em] text-black" onClick={() => setPaused(false)}>
           RESUME
@@ -354,18 +389,18 @@ export function DriveHUD() {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 select-none text-white">
-      <header className="flex items-start justify-between gap-3 p-3 md:p-5">
-        <div className={`pointer-events-auto flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 sm:px-4 ${panel}`}>
+      <header className="flex items-start justify-between gap-3 p-3 md:p-5 short:gap-2 short:p-1.5">
+        <div className={`pointer-events-auto flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 sm:px-4 short:px-2 short:py-1.5 ${panel}`}>
           <button type="button" onClick={leave} title="Back to showroom" aria-label="Back to showroom" data-control="leaveDrive" className="flex items-center gap-2 text-white/70 hover:text-white">
             <IconBack width={16} height={16} />
             <LogoMark className="text-[var(--accent)]" />
           </button>
-          <div className="hidden leading-tight sm:block">
+          <div className="hidden leading-tight sm:block short:hidden">
             <div className="text-[12px] font-semibold tracking-[0.3em]">TEST DRIVE</div>
             <div className="text-[9px] tracking-[0.25em] text-white/50">{vehicle.name.toUpperCase()} · {TRACK.name.toUpperCase()}</div>
           </div>
         </div>
-        <nav className={`pointer-events-auto flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl p-1 sm:gap-1 ${panel}`} aria-label="Drive controls">
+        <nav className={`pointer-events-auto flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl p-1 sm:gap-1 short:p-0.5 ${panel}`} aria-label="Drive controls">
           <HudButton label={CAMERA_LABEL[camera]} onClick={cycleCamera} shortcut="C">
             <IconCamera />
           </HudButton>
@@ -395,9 +430,6 @@ export function DriveHUD() {
       {helpOpen && <HelpCard onClose={() => setHelpOpen(false)} />}
       {paused && !helpOpen && <PauseMenu onLeave={leave} />}
 
-      <div className="pointer-events-auto absolute bottom-1 left-1/2 hidden -translate-x-1/2 text-[9px] text-white/35 md:block">
-        Car model: “Ferrari 458 Italia” by vicent091036 (CC-BY 4.0) · HDRI: Poly Haven (CC0)
-      </div>
     </div>
   );
 }

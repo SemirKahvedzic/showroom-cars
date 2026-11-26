@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { selectFocusCar, useShowroomStore } from '@/store/useShowroomStore';
-import { requestShadowUpdate } from '../../lighting/Lighting';
+import { requestShadowUpdate } from '../../lighting/shadows';
 import { vehicleRegistry } from '../registry';
 import type { CarController } from './CarController';
 

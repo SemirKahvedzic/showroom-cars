@@ -4,13 +4,15 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import CameraControls from 'camera-controls';
 import gsap from 'gsap';
-import { BOUNDS, EYE_HEIGHT, LAYOUT, PLAYER_RADIUS, ROOM, START_VIEW, type Vec3 } from '@/config/showroom';
+import { BOUNDS, ENCLOSURE, EYE_HEIGHT, PLAYER_RADIUS, START_VIEW, type Vec3 } from '@/config/showroom';
 import { VEHICLES, getVehicle } from '@/config/vehicles';
 import { useShowroomStore } from '@/store/useShowroomStore';
 import { pickVehicle, vehicleRegistry } from '../vehicles/registry';
 import { buildColliders, resolveCollisions } from './collision';
 import { virtualInput } from './virtualInput';
 import { findNearbyCar } from './proximity';
+import { GALLERY, ART_PROXIMITY } from '@/config/gallery';
+import { STAGE, STAGE_BOX } from '@/config/piazza';
 
 CameraControls.install({
   THREE: {
@@ -66,6 +68,7 @@ const CIRCLE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="7" fill="none" stroke="rgba(0,0,0,0.55)" stroke-width="3.5"/><circle cx="12" cy="12" r="7" fill="none" stroke="white" stroke-width="1.6"/></svg>',
 )}") 12 12, auto`;
 
+const ART_SPOTS = GALLERY.map((a) => ({ id: a.id, x: a.position[0], z: a.position[1] }));
 const INTERACTIVE_CARS = VEHICLES.filter((v) => v.model).map((v) => ({ id: v.id, x: v.position[0], z: v.position[2] }));
 
 interface ExplorePose {
@@ -84,7 +87,25 @@ function forwardFrom(yaw: number, pitch: number) {
   return new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 }
 
-/** Invisible boxes that keep the orbit camera inside the showroom. */
+/** Invisible boxes that keep the orbit camera above the paving, inside the square and out of the stage. */
+/** True if a world point lies inside the stage's box (with a margin). */
+export function insideStage(p: THREE.Vector3, margin = 0.5) {
+  const q = new THREE.Vector3(p.x - STAGE.position[0], p.y, p.z - STAGE.position[1]).applyAxisAngle(new THREE.Vector3(0, 1, 0), -STAGE.yaw);
+  const { halfX, zMin, zMax, height } = STAGE_BOX;
+  return Math.abs(q.x) < halfX + margin && q.z > zMin - margin && q.z < zMax + margin && q.y < height + margin;
+}
+
+/** Oriented box around the whole stage (deck, truss, canopy, stairs, speakers). */
+function stageCollider(mat: THREE.Material) {
+  const { halfX, zMin, zMax, height } = STAGE_BOX;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(halfX * 2, height, zMax - zMin), mat);
+  const local = new THREE.Vector3(0, height / 2, (zMin + zMax) / 2).applyAxisAngle(new THREE.Vector3(0, 1, 0), STAGE.yaw);
+  m.position.set(STAGE.position[0] + local.x, local.y, STAGE.position[1] + local.z);
+  m.rotation.y = STAGE.yaw;
+  m.updateMatrixWorld(true);
+  return m;
+}
+
 function buildOrbitColliders(): THREE.Mesh[] {
   const mat = new THREE.MeshBasicMaterial();
   const mk = (size: Vec3, pos: Vec3) => {
@@ -93,16 +114,15 @@ function buildOrbitColliders(): THREE.Mesh[] {
     m.updateMatrixWorld(true);
     return m;
   };
-  const W = ROOM.width, D = ROOM.depth, H = ROOM.height;
-  const mr = LAYOUT.meetingRoom;
+  const { minX, maxX, minZ, maxZ, height: H } = ENCLOSURE;
+  const W = maxX - minX, D = maxZ - minZ;
   return [
-    mk([W + 2, 1, D + 2], [0, H - 0.1 + 0.5, 0]), // ceiling
-    mk([W + 2, 1, D + 2], [0, -0.5 + 0.15, 0]), // floor
-    mk([W + 2, H, 1], [0, H / 2, BOUNDS.minZ + 0.1 - 0.5]), // back
-    mk([W + 2, H, 1], [0, H / 2, BOUNDS.maxZ - 0.35 + 0.5]), // front
-    mk([1, H, D + 2], [BOUNDS.minX + 0.1 - 0.5, H / 2, 0]), // left
-    mk([1, H, D + 2], [BOUNDS.maxX - 0.35 + 0.5, H / 2, 0]), // right
-    mk([mr.maxX - mr.minX, H, mr.maxZ - mr.minZ], [(mr.minX + mr.maxX) / 2, H / 2, (mr.minZ + mr.maxZ) / 2]),
+    mk([W + 2, 1, D + 2], [0, -0.5 + 0.15, 0]), // paving
+    mk([W + 2, H, 1], [0, H / 2, minZ - 0.5]), // back facades
+    mk([W + 2, H, 1], [0, H / 2, maxZ + 0.5]), // front facades
+    mk([1, H, D + 2], [minX - 0.5, H / 2, 0]), // left facades
+    mk([1, H, D + 2], [maxX + 0.5, H / 2, 0]), // right facades
+    stageCollider(mat),
   ];
 }
 
@@ -192,6 +212,11 @@ export function CameraRig() {
     const dest = focus.clone().addScaledVector(dir, inspectStart(fit) * 0.85).setY(INSPECT_HEIGHT);
     dest.x = THREE.MathUtils.clamp(dest.x, BOUNDS.minX + 0.8, BOUNDS.maxX - 1.0);
     dest.z = THREE.MathUtils.clamp(dest.z, BOUNDS.minZ + 0.8, BOUNDS.maxZ - 1.0);
+    // never start the orbit inside the stage: swing around the car until the spot is clear
+    for (let k = 0; k < 24 && insideStage(dest); k++) {
+      const off = dest.clone().sub(focus).setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 12);
+      dest.set(focus.x + off.x, dest.y, focus.z + off.z);
+    }
     return { dest, focus };
   };
 
@@ -305,6 +330,11 @@ export function CameraRig() {
     const dest = focus.clone().addScaledVector(dir, inspectStart(fit)).setY(INSPECT_HEIGHT);
     dest.x = THREE.MathUtils.clamp(dest.x, BOUNDS.minX + 0.8, BOUNDS.maxX - 1.0);
     dest.z = THREE.MathUtils.clamp(dest.z, BOUNDS.minZ + 0.8, BOUNDS.maxZ - 1.0);
+    // never start the orbit inside the stage: swing around the car until the spot is clear
+    for (let k = 0; k < 24 && insideStage(dest); k++) {
+      const off = dest.clone().sub(focus).setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 12);
+      dest.set(focus.x + off.x, dest.y, focus.z + off.z);
+    }
     flyTo(dest, focus, () => {
       controls.setLookAt(dest.x, dest.y, dest.z, focus.x, focus.y, focus.z, false);
       controls.enabled = true;
@@ -332,6 +362,10 @@ export function CameraRig() {
     }
     if (command.kind === 'inspect') enterInspect(command.id);
     else if (command.kind === 'explore') enterExplore(savedExplore.current ?? poseFromLookAt(START_VIEW.position, START_VIEW.target));
+    else if (command.kind === 'goto') {
+      savedExplore.current = null;
+      enterExplore(poseFromLookAt(command.position, command.target));
+    }
     else {
       savedExplore.current = null;
       enterExplore(poseFromLookAt(START_VIEW.position, START_VIEW.target));
@@ -559,6 +593,9 @@ export function CameraRig() {
     const st = useShowroomStore.getState();
     const near = findNearbyCar(L.position, tmp.fwd, INTERACTIVE_CARS, st.nearbyCarId);
     if (near !== st.nearbyCarId) st.setNearby(near);
+    // ...and the same for the art pieces of the open-air gallery
+    const art = findNearbyCar(L.position, tmp.fwd, ART_SPOTS, st.nearbyArtId, ART_PROXIMITY);
+    if (art !== st.nearbyArtId) st.setNearbyArt(art);
   });
 
   return null;
