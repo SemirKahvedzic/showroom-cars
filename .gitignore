@@ -5,3 +5,6 @@ out
 *.tsbuildinfo
 next-env.d.ts
 .env*.local
+
+# large source models (kept outside the repo; only the compressed outputs are committed)
+assets-src/models/boutique/

@@ -15,6 +15,8 @@ export class EngineAudio {
   private squealGain: GainNode | null = null;
   private squealFilter: BiquadFilterNode | null = null;
   private muted = false;
+  /** engine lowered while the co-driver is talking */
+  private ducked = false;
 
   /** Must be called from a user gesture (browser autoplay policy). Safe to call repeatedly. */
   start() {
@@ -77,7 +79,17 @@ export class EngineAudio {
 
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.35, this.ctx.currentTime, 0.05);
+    this.applyLevel(0.05);
+  }
+
+  /** Lower the engine while the co-driver speaks (and bring it back afterwards). */
+  setDucked(d: boolean) {
+    this.ducked = d;
+    this.applyLevel(d ? 0.15 : 0.6);
+  }
+
+  private applyLevel(tc: number) {
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : this.ducked ? 0.14 : 0.35, this.ctx.currentTime, tc);
   }
 
   /** rpm, throttle 0…1, slide 0…1, speed m/s */

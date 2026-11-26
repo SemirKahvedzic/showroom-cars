@@ -4,14 +4,15 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import CameraControls from 'camera-controls';
 import gsap from 'gsap';
-import { BOUNDS, ENCLOSURE, EYE_HEIGHT, PLAYER_RADIUS, START_VIEW, type Vec3 } from '@/config/showroom';
-import { VEHICLES, getVehicle } from '@/config/vehicles';
+import { EYE_HEIGHT, PLAYER_RADIUS, type Vec3 } from '@/config/showroom';
+import { activeVehicles, getVehicle } from '@/config/vehicles';
+import { activeVenue } from '@/config/venues';
 import { useShowroomStore } from '@/store/useShowroomStore';
 import { pickVehicle, vehicleRegistry } from '../vehicles/registry';
 import { buildColliders, resolveCollisions } from './collision';
 import { virtualInput } from './virtualInput';
 import { findNearbyCar } from './proximity';
-import { GALLERY, ART_PROXIMITY } from '@/config/gallery';
+import { activeArt, ART_PROXIMITY } from '@/config/gallery';
 import { STAGE, STAGE_BOX } from '@/config/piazza';
 
 CameraControls.install({
@@ -68,8 +69,22 @@ const CIRCLE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="7" fill="none" stroke="rgba(0,0,0,0.55)" stroke-width="3.5"/><circle cx="12" cy="12" r="7" fill="none" stroke="white" stroke-width="1.6"/></svg>',
 )}") 12 12, auto`;
 
-const ART_SPOTS = GALLERY.map((a) => ({ id: a.id, x: a.position[0], z: a.position[1] }));
-const INTERACTIVE_CARS = VEHICLES.filter((v) => v.model).map((v) => ({ id: v.id, x: v.position[0], z: v.position[2] }));
+
+type Spot = { id: string; x: number; z: number };
+const targetsByVenue = new Map<string, { art: Spot[]; cars: Spot[] }>();
+/** Art pieces and interactive cars of the active venue (computed once per venue). */
+function walkTargets() {
+  const id = activeVenue().id;
+  let t = targetsByVenue.get(id);
+  if (!t) {
+    t = {
+      art: activeArt().map((a) => ({ id: a.id, x: a.position[0], z: a.position[1] })),
+      cars: activeVehicles().filter((v) => v.model).map((v) => ({ id: v.id, x: v.position[0], z: v.position[2] })),
+    };
+    targetsByVenue.set(id, t);
+  }
+  return t;
+}
 
 interface ExplorePose {
   position: THREE.Vector3;
@@ -90,6 +105,7 @@ function forwardFrom(yaw: number, pitch: number) {
 /** Invisible boxes that keep the orbit camera above the paving, inside the square and out of the stage. */
 /** True if a world point lies inside the stage's box (with a margin). */
 export function insideStage(p: THREE.Vector3, margin = 0.5) {
+  if (activeVenue().id !== 'piazza') return false;
   const q = new THREE.Vector3(p.x - STAGE.position[0], p.y, p.z - STAGE.position[1]).applyAxisAngle(new THREE.Vector3(0, 1, 0), -STAGE.yaw);
   const { halfX, zMin, zMax, height } = STAGE_BOX;
   return Math.abs(q.x) < halfX + margin && q.z > zMin - margin && q.z < zMax + margin && q.y < height + margin;
@@ -114,16 +130,9 @@ function buildOrbitColliders(): THREE.Mesh[] {
     m.updateMatrixWorld(true);
     return m;
   };
-  const { minX, maxX, minZ, maxZ, height: H } = ENCLOSURE;
-  const W = maxX - minX, D = maxZ - minZ;
-  return [
-    mk([W + 2, 1, D + 2], [0, -0.5 + 0.15, 0]), // paving
-    mk([W + 2, H, 1], [0, H / 2, minZ - 0.5]), // back facades
-    mk([W + 2, H, 1], [0, H / 2, maxZ + 0.5]), // front facades
-    mk([1, H, D + 2], [minX - 0.5, H / 2, 0]), // left facades
-    mk([1, H, D + 2], [maxX + 0.5, H / 2, 0]), // right facades
-    stageCollider(mat),
-  ];
+  const venue = activeVenue();
+  const boxes = venue.orbitBoxes.map(([size, pos]) => mk(size, pos));
+  return venue.id === 'piazza' ? [...boxes, stageCollider(mat)] : boxes;
 }
 
 /**
@@ -141,6 +150,10 @@ export function CameraRig() {
   const colliders = useMemo(() => buildColliders(), []);
   const keys = useRef(new Set<string>());
   const velocity = useRef(new THREE.Vector3());
+  const venue = activeVenue();
+  const START_VIEW = venue.startView;
+  // what the walker can walk up to in this venue
+  const { art: ART_SPOTS, cars: INTERACTIVE_CARS } = walkTargets();
   const look = useRef(poseFromLookAt(START_VIEW.position, START_VIEW.target));
   const savedExplore = useRef<ExplorePose | null>(null);
   const flight = useRef<Flight | null>(null);
@@ -210,8 +223,9 @@ export function CameraRig() {
     dir.normalize();
     const fit = THREE.MathUtils.clamp(1.6 / (camera.aspect + 0.55), 1, 1.7);
     const dest = focus.clone().addScaledVector(dir, inspectStart(fit) * 0.85).setY(INSPECT_HEIGHT);
-    dest.x = THREE.MathUtils.clamp(dest.x, BOUNDS.minX + 0.8, BOUNDS.maxX - 1.0);
-    dest.z = THREE.MathUtils.clamp(dest.z, BOUNDS.minZ + 0.8, BOUNDS.maxZ - 1.0);
+    const IB = activeVenue().inspectBounds;
+    dest.x = THREE.MathUtils.clamp(dest.x, IB.minX + 0.8, IB.maxX - 1.0);
+    dest.z = THREE.MathUtils.clamp(dest.z, IB.minZ + 0.8, IB.maxZ - 1.0);
     // never start the orbit inside the stage: swing around the car until the spot is clear
     for (let k = 0; k < 24 && insideStage(dest); k++) {
       const off = dest.clone().sub(focus).setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 12);
@@ -328,8 +342,9 @@ export function CameraRig() {
     // portrait screens need more distance to frame a ~4.5 m long car (capped: neighbouring cars)
     const fit = THREE.MathUtils.clamp(1.6 / (camera.aspect + 0.55), 1, 1.7);
     const dest = focus.clone().addScaledVector(dir, inspectStart(fit)).setY(INSPECT_HEIGHT);
-    dest.x = THREE.MathUtils.clamp(dest.x, BOUNDS.minX + 0.8, BOUNDS.maxX - 1.0);
-    dest.z = THREE.MathUtils.clamp(dest.z, BOUNDS.minZ + 0.8, BOUNDS.maxZ - 1.0);
+    const IB = activeVenue().inspectBounds;
+    dest.x = THREE.MathUtils.clamp(dest.x, IB.minX + 0.8, IB.maxX - 1.0);
+    dest.z = THREE.MathUtils.clamp(dest.z, IB.minZ + 0.8, IB.maxZ - 1.0);
     // never start the orbit inside the stage: swing around the car until the spot is clear
     for (let k = 0; k < 24 && insideStage(dest); k++) {
       const off = dest.clone().sub(focus).setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 12);
@@ -388,7 +403,8 @@ export function CameraRig() {
       if (e.code === 'Escape' && st.mode === 'inspect') st.exploreMode();
       if (st.mode === 'interior' || st.mode === 'transition') return;
       const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
-      if (n >= 0 && VEHICLES[n]) st.inspectVehicle(VEHICLES[n].id);
+      const cars = activeVehicles();
+      if (n >= 0 && cars[n]) st.inspectVehicle(cars[n].id);
       if (e.code === 'KeyR') st.resetCamera();
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     };

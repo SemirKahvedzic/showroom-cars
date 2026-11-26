@@ -36,6 +36,8 @@ interface DriveState {
    * the driver only works the throttle and brake pedals.
    */
   autoSteer: boolean;
+  /** the co-driver (host) is speaking — the engine is lowered meanwhile */
+  coachSpeaking: boolean;
   /** lap timing (seconds) */
   lapCount: number;
   lastLap: number | null;
@@ -55,6 +57,7 @@ interface DriveState {
   toggleHeadlights: () => void;
   toggleAssists: () => void;
   setAutoSteer: (v: boolean) => void;
+  setCoachSpeaking: (v: boolean) => void;
   finishLap: (time: number) => void;
   /** `grid`: back to the start; otherwise put the car back on track where it is */
   requestReset: (grid: boolean) => void;
@@ -72,6 +75,7 @@ export const useDriveStore = create<DriveState>((set) => ({
   headlights: false,
   assists: true,
   autoSteer: false,
+  coachSpeaking: false,
   lapCount: 0,
   lastLap: null,
   bestLap: null,
@@ -88,6 +92,7 @@ export const useDriveStore = create<DriveState>((set) => ({
   toggleHeadlights: () => set((s) => ({ headlights: !s.headlights })),
   toggleAssists: () => set((s) => ({ assists: !s.assists })),
   setAutoSteer: (autoSteer) => set({ autoSteer }),
+  setCoachSpeaking: (coachSpeaking) => set({ coachSpeaking }),
   finishLap: (time) =>
     set((s) => {
       const newBest = s.bestLap === null || time < s.bestLap;

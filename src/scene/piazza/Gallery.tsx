@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Html, useGLTF, useTexture } from '@react-three/drei';
-import { ART_PIECES, PAINTINGS, type ArtPiece } from '@/config/gallery';
+import { activeArt, ART_PIECES, mountOf, PAINTINGS, type ArtPiece } from '@/config/gallery';
 import { useShowroomStore } from '@/store/useShowroomStore';
 import { DRACO_PATH } from '../vehicles/VehicleModel';
 import { AssetErrorBoundary } from '../utils/ErrorBoundary';
@@ -74,8 +74,8 @@ function Exhibit({ piece, mats }: { piece: ArtPiece; mats: Record<'stone' | 'cap
   useEffect(() => () => [plaque.t, plaque.mat].forEach((x) => x.dispose()), [plaque]);
   const P = piece.plinth;
   return (
-    // local frame: +X faces the square (the visitor)
-    <group position={[piece.position[0], 0, piece.position[1]]}>
+    // local frame: +X faces the visitor (turned to the piece's facing)
+    <group position={[piece.position[0], 0, piece.position[1]]} rotation-y={piece.facing ?? 0}>
       {/* stepped stone plinth */}
       <mesh material={mats.stone} position-y={0.06} castShadow receiveShadow>
         <boxGeometry args={[0.95, 0.1, 0.95]} />
@@ -101,7 +101,7 @@ function Exhibit({ piece, mats }: { piece: ArtPiece; mats: Record<'stone' | 'cap
 }
 
 /** Floating DETAILS button above the focused piece (click or E). */
-function DetailsButton({ piece, y }: { piece: ArtPiece; y: number }) {
+export function DetailsButton({ piece, y }: { piece: ArtPiece; y: number }) {
   return (
         <Html position={[0, y, 0]} center zIndexRange={[21, 0]} style={{ pointerEvents: 'auto' }}>
           <button
@@ -152,7 +152,7 @@ function Easel({ piece, mats }: { piece: ArtPiece; mats: Record<'wood' | 'gold',
     angle: -Math.atan2(top.x - foot.x, top.y - foot.y),
   };
   return (
-    <group position={[piece.position[0], 0, piece.position[1]]}>
+    <group position={[piece.position[0], 0, piece.position[1]]} rotation-y={piece.facing ?? 0}>
       {/* everything on the front frame leans back by TILT (about the z axis, top toward −X) */}
       <group rotation-z={TILT}>
         {[-1, 1].map((s) => (
@@ -199,6 +199,63 @@ function Easel({ piece, mats }: { piece: ArtPiece; mats: Record<'wood' | 'gold',
   );
 }
 
+/**
+ * A painting hung on a wall (villa): gilded frame standing off the wall on a
+ * backing board, and a slim brass picture light above it. `position` is the
+ * point on the wall; the piece faces along its `facing` (+X before rotation).
+ */
+function WallPainting({ piece, mats }: { piece: ArtPiece; mats: Record<'wood' | 'gold' | 'brass' | 'glow', THREE.Material> }) {
+  const focused = useShowroomStore((s) => s.nearbyArtId === piece.id && s.mode === 'explore' && s.artPanelId !== piece.id);
+  const tex = useTexture(piece.modelUrl);
+  const canvasMat = useMemo(() => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 });
+  }, [tex]);
+  useEffect(() => () => canvasMat.dispose(), [canvasMat]);
+  const a = piece.aspect ?? 1;
+  const w = a >= 1 ? piece.height : piece.height * a;
+  const h = a >= 1 ? piece.height / a : piece.height;
+  const cy = piece.plinth;
+  const F = 0.08; // frame width
+  const D = 0.06; // stand-off from the wall
+  return (
+    <group position={[piece.position[0], 0, piece.position[1]]} rotation-y={piece.facing ?? 0}>
+      <group position={[D, cy, 0]}>
+        <mesh material={mats.wood} position-x={-D / 2} castShadow receiveShadow>
+          <boxGeometry args={[D, h + 0.02, w + 0.02]} />
+        </mesh>
+        <mesh material={canvasMat} position-x={0.002} rotation-y={Math.PI / 2} receiveShadow>
+          <planeGeometry args={[w, h]} />
+        </mesh>
+        {[-1, 1].map((s) => (
+          <mesh key={`h${s}`} material={mats.gold} position={[0.0, s * (h / 2 + F / 2), 0]} castShadow>
+            <boxGeometry args={[0.06, F, w + 2 * F]} />
+          </mesh>
+        ))}
+        {[-1, 1].map((s) => (
+          <mesh key={`v${s}`} material={mats.gold} position={[0.0, 0, s * (w / 2 + F / 2)]} castShadow>
+            <boxGeometry args={[0.06, h, F]} />
+          </mesh>
+        ))}
+        {/* picture light: arm from the wall and a brass bar with a warm glowing lens */}
+        <group position={[0.02, h / 2 + F + 0.16, 0]}>
+          <mesh material={mats.brass} position={[0.08, 0, 0]} rotation-z={Math.PI / 2}>
+            <cylinderGeometry args={[0.012, 0.012, 0.2, 8]} />
+          </mesh>
+          <mesh material={mats.brass} position={[0.2, -0.02, 0]} rotation-x={Math.PI / 2}>
+            <cylinderGeometry args={[0.03, 0.03, Math.min(0.9, w * 0.7), 12]} />
+          </mesh>
+          <mesh material={mats.glow} position={[0.2, -0.05, 0]}>
+            <boxGeometry args={[0.03, 0.01, Math.min(0.86, w * 0.68)]} />
+          </mesh>
+        </group>
+      </group>
+      {focused && <DetailsButton piece={piece} y={cy + h / 2 + 0.55} />}
+    </group>
+  );
+}
+
 /** Open-air gallery: sculptures on plinths and paintings on easels along the left barriers. */
 export function Gallery() {
   const mats = useMemo(
@@ -207,22 +264,24 @@ export function Gallery() {
       cap: new THREE.MeshStandardMaterial({ color: '#efe9dc', roughness: 0.5 }),
       wood: new THREE.MeshStandardMaterial({ color: '#6b4a2e', roughness: 0.7 }),
       gold: new THREE.MeshStandardMaterial({ color: '#c9a050', roughness: 0.3, metalness: 0.9 }),
+      brass: new THREE.MeshStandardMaterial({ color: '#b8964f', roughness: 0.3, metalness: 1 }),
+      glow: new THREE.MeshStandardMaterial({ color: '#ffe2b0', emissive: '#ffcf8a', emissiveIntensity: 2.2, toneMapped: false }),
     }),
     [],
   );
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
   return (
     <group name="gallery">
-      {ART_PIECES.map((p) => (
-        <Exhibit key={p.id} piece={p} mats={mats} />
-      ))}
-      {PAINTINGS.map((p) => (
-        <AssetErrorBoundary key={p.id} fallback={null}>
-          <Suspense fallback={null}>
-            <Easel piece={p} mats={mats} />
-          </Suspense>
-        </AssetErrorBoundary>
-      ))}
+      {activeArt().map((p) => {
+        const mount = mountOf(p);
+        if (mount === 'product') return null; // boutique pieces: drawn by the villa scene
+        if (mount === 'plinth') return <Exhibit key={p.id} piece={p} mats={mats} />;
+        return (
+          <AssetErrorBoundary key={p.id} fallback={null}>
+            <Suspense fallback={null}>{mount === 'wall' ? <WallPainting piece={p} mats={mats} /> : <Easel piece={p} mats={mats} />}</Suspense>
+          </AssetErrorBoundary>
+        );
+      })}
     </group>
   );
 }

@@ -7,6 +7,7 @@ import { getVehicle } from '@/config/vehicles';
 import { touchInput } from '@/drive/input';
 import { CAMERA_LABEL, telemetry, useDriveStore } from '@/store/useDriveStore';
 import { getTrack } from '@/drive/trackInstance';
+import { DriveGuide } from './DriveGuide';
 import { IconBack, IconClose, IconHeadlight, IconHelp, IconReset, LogoMark } from '../icons';
 
 const panel = 'bg-black/45 backdrop-blur-md border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.35)]';
@@ -426,6 +427,7 @@ export function DriveHUD() {
       </header>
 
       <Telemetry />
+      <DriveGuide />
       {isTouch && !paused && !helpOpen && <TouchControls />}
       {helpOpen && <HelpCard onClose={() => setHelpOpen(false)} />}
       {paused && !helpOpen && <PauseMenu onLeave={leave} />}

@@ -1,4 +1,4 @@
-// Downloads Poly Haven models (CC0) used in the piazza and prepares them for the
+// Downloads Poly Haven models (CC0) used in the piazza and the villa and prepares them for the
 // web: simplified to a triangle budget, WebP textures ≤1024 px, Draco geometry.
 //
 //   node scripts/prepare-polyhaven-models.mjs [id …]
@@ -25,6 +25,16 @@ const MODELS = {
   bull_head: { out: 'art/bull_head.glb', tris: 9000 },
   bronze_whale_statue: { out: 'art/bronze_whale_statue.glb', tris: 3816 },
   antique_ceramic_vase_01: { out: 'art/antique_ceramic_vase_01.glb', tris: 6000 },
+  // villa furniture and decor
+  mid_century_lounge_chair: { out: 'villa/lounge_chair.glb', tris: 6148 },
+  Ottoman_01: { out: 'villa/ottoman.glb', tris: 4240 },
+  coffee_table_round_01: { out: 'villa/coffee_table_round.glb', tris: 4044 },
+  modern_coffee_table_01: { out: 'villa/coffee_table.glb', tris: 4504 },
+  modern_ceiling_lamp_01: { out: 'villa/pendant_lamp.glb', tris: 3000 },
+  modern_wooden_cabinet: { out: 'villa/media_cabinet.glb', tris: 9000 },
+  potted_plant_02: { out: 'villa/plant_monstera.glb', tris: 12000, error: 0.02 },
+  potted_plant_04: { out: 'villa/plant_succulent.glb', tris: 6097 },
+  ceramic_vase_01: { out: 'villa/vase_white.glb', tris: 2548 },
 };
 
 async function download(id) {
@@ -68,7 +78,7 @@ for (const id of ids) {
   await doc.transform(
     dedup(),
     weld(),
-    ...(ratio < 1 ? [simplify({ simplifier: MeshoptSimplifier, ratio, error: 0.002 })] : []),
+    ...(ratio < 1 ? [simplify({ simplifier: MeshoptSimplifier, ratio, error: cfg.error ?? 0.002 })] : []),
     prune(),
     textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024] }),
     draco(),

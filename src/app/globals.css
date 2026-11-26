@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@source '../ui';
 
 /* phones in landscape: once the browser bars are in, only ~300–360 px of height remain */
 @custom-variant short (@media (max-height: 520px));

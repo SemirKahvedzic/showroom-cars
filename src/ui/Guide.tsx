@@ -1,6 +1,8 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GUIDE, GUIDE_TIPS, GUIDE_TOPICS, type GuideAction, type GuideTopic } from '@/config/guide';
+import { useRouter } from 'next/navigation';
+import { GUIDE, GUIDE_TIPS, type GuideAction, type GuideTopic } from '@/config/guide';
+import { VENUES } from '@/config/venues';
 import { getVehicle } from '@/config/vehicles';
 import { getArtPiece } from '@/config/gallery';
 import { isDrivable } from '@/config/drive';
@@ -20,6 +22,8 @@ type Line = { text: string; topic?: GuideTopic; tip?: boolean };
  * camera to whatever she is talking about.
  */
 export function Guide() {
+  const router = useRouter();
+  const GUIDE_TOPICS = VENUES[useShowroomStore((s) => s.venue)].topics;
   const revealed = useShowroomStore((s) => s.warmedUp && s.lightingReady && s.perfCalibrated);
   const inspecting = useShowroomStore((s) => !!s.selectedId || !!s.occupiedCarId);
   // phones in landscape have little height: start as the small avatar there
@@ -119,7 +123,7 @@ export function Guide() {
         if (v) text = (isDrivable(v.id) ? GUIDE_TIPS.carDrivable : GUIDE_TIPS.car).replace('{name}', v.name).replace('{subtitle}', v.subtitle);
       } else if (st.nearbyArtId && st.nearbyArtId !== prev.nearbyArtId) {
         const art = getArtPiece(st.nearbyArtId);
-        if (art) text = GUIDE_TIPS.art.replace('{title}', art.title).replace('{subtitle}', art.subtitle);
+        if (art) text = (art.kind === 'product' ? GUIDE_TIPS.product : GUIDE_TIPS.art).replace('{title}', art.title).replace('{subtitle}', art.subtitle);
       }
       if (!text) return;
       const tip = text;
@@ -143,7 +147,10 @@ export function Guide() {
     const st = useShowroomStore.getState();
     if (a.kind === 'inspect') st.inspectVehicle(a.carId);
     else if (a.kind === 'goto') st.gotoView(a.position, a.target);
-    else st.requestDrive('rosso');
+    else if (a.kind === 'venue') {
+      if (document.pointerLockElement) document.exitPointerLock();
+      router.push(a.venue === 'villa' ? '/villa' : '/showroom');
+    } else st.requestDrive('rosso');
   };
 
   const next = () => {

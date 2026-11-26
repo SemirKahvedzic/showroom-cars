@@ -96,7 +96,21 @@ export const PIAZZA_SUNSET: LightingPreset = {
   glass: { reflection: '#16181b', opacity: 0.16 },
 };
 
-export const LIGHTING_PRESETS: LightingPreset[] = [PIAZZA_SUNSET];
+/**
+ * The villa above the sea: the same sunset sky, the sun going down over the sea in
+ * front of the house (+Z, a little to the right), shining low through the glass
+ * front deep into the hall. A brighter ground bounce off the travertine terrace.
+ */
+export const VILLA_SUNSET: LightingPreset = {
+  ...PIAZZA_SUNSET,
+  id: 'villa-sunset',
+  label: 'Villa Sunset',
+  sky: { ...PIAZZA_SUNSET.sky, sunAzimuthDeg: 72, hazeColor: '#b4a3b0', environmentIntensity: 0.55 },
+  hemisphere: { sky: '#f2cdb4', ground: '#8a735e', intensity: 0.6 },
+  bloom: { intensity: 0.3, threshold: 1.25 },
+};
+
+export const LIGHTING_PRESETS: LightingPreset[] = [PIAZZA_SUNSET, VILLA_SUNSET];
 export const DEFAULT_PRESET = PIAZZA_SUNSET;
 export const getPreset = (id: string) => LIGHTING_PRESETS.find((p) => p.id === id) ?? DEFAULT_PRESET;
 

@@ -3,14 +3,11 @@ import { Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEnvironment, useTexture } from '@react-three/drei';
-import { SQUARE } from '@/config/piazza';
 import { solveSky, type LightingPreset } from '@/config/lighting';
 import { useShowroomStore } from '@/store/useShowroomStore';
 import { AssetErrorBoundary } from '../utils/ErrorBoundary';
 import { ShadowBaker } from '../lighting/shadows';
 
-/** Where the reflection probe captures the square (eye height, in front of the cars). */
-const PROBE_POS = new THREE.Vector3(0, 2.2, 6);
 /** Sun elevation used for lighting: a little higher than the panorama's horizon sun so the square is lit. */
 const SUN_ELEVATION_DEG = 21;
 
@@ -21,7 +18,19 @@ const SUN_ELEVATION_DEG = 21;
  * square into the environment map, so car paint reflects the facades instead of
  * the HDRI's (unrelated) seafront.
  */
-export function PiazzaLighting({ preset, shadowMapSize }: { preset: LightingPreset; shadowMapSize: number }) {
+export function PiazzaLighting({
+  preset,
+  shadowMapSize,
+  probe: probeAt,
+  shadowHalf,
+}: {
+  preset: LightingPreset;
+  shadowMapSize: number;
+  /** where the reflection probe captures the scene for the car paint */
+  probe: [number, number, number];
+  /** half size of the sun's shadow frustum (m) */
+  shadowHalf: number;
+}) {
   const sky = useMemo(() => solveSky(preset), [preset]);
   const sunDir = useMemo(() => {
     const az = (preset.sky.sunAzimuthDeg * Math.PI) / 180;
@@ -29,14 +38,14 @@ export function PiazzaLighting({ preset, shadowMapSize }: { preset: LightingPres
     return new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
   }, [preset.sky.sunAzimuthDeg]);
   const target = useMemo(() => new THREE.Object3D(), []);
-  const half = Math.max(SQUARE.maxX - SQUARE.minX, SQUARE.maxZ - SQUARE.minZ) / 2 + 8;
+  const half = shadowHalf;
   const report = useShowroomStore((s) => s.reportAssetError);
 
   return (
     <>
       <AssetErrorBoundary onError={() => report('Sky failed to load — using a plain sky.')} fallback={<SkyFallback />}>
         <Suspense fallback={null}>
-          <Sky preset={preset} rotationY={sky.rotationY} />
+          <Sky preset={preset} rotationY={sky.rotationY} probeAt={probeAt} />
         </Suspense>
       </AssetErrorBoundary>
       <primitive object={target} />
@@ -64,7 +73,7 @@ export function PiazzaLighting({ preset, shadowMapSize }: { preset: LightingPres
   );
 }
 
-function Sky({ preset, rotationY }: { preset: LightingPreset; rotationY: number }) {
+function Sky({ preset, rotationY, probeAt }: { preset: LightingPreset; rotationY: number; probeAt: [number, number, number] }) {
   const hdr = useEnvironment({ files: preset.sky.hdri });
   const backdrop = useTexture(preset.sky.backdrop);
   const gl = useThree((s) => s.gl);
@@ -76,9 +85,9 @@ function Sky({ preset, rotationY }: { preset: LightingPreset; rotationY: number 
   const probe = useMemo(() => {
     const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const cam = new THREE.CubeCamera(0.5, 400, rt);
-    cam.position.copy(PROBE_POS);
+    cam.position.set(...probeAt);
     return { rt, cam };
-  }, []);
+  }, [probeAt]);
   useEffect(() => () => probe.rt.dispose(), [probe]);
 
   useEffect(() => {

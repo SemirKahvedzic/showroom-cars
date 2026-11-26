@@ -4,16 +4,18 @@ import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { START_VIEW } from '@/config/showroom';
-import { VEHICLES } from '@/config/vehicles';
+import { activeVehicles, VEHICLES } from '@/config/vehicles';
+import { activeVenue } from '@/config/venues';
 import { DEFAULT_PRESET, getPreset } from '@/config/lighting';
 import { QUALITY, TIER_ORDER, type QualitySetting } from '@/config/quality';
+import { initialTier } from '@/config/device';
 import { selectTier, useShowroomStore } from '@/store/useShowroomStore';
 import { useEnvironment, useGLTF, useTexture } from '@react-three/drei';
 import { DRACO_PATH } from './vehicles/VehicleModel';
 import { requestShadowUpdate } from './lighting/shadows';
 import { PiazzaLighting } from './piazza/PiazzaLighting';
 import { Piazza } from './piazza/Piazza';
+import { Villa } from './villa/Villa';
 import { Vehicle } from './vehicles/Vehicle';
 import { CameraRig } from './camera/CameraRig';
 import { VehicleLightPool } from './vehicles/interaction/VehicleLightPool';
@@ -38,7 +40,7 @@ function WarmUp() {
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const ready = useShowroomStore(
-    (s) => s.sceneReady && VEHICLES.every((v) => s.vehicleStatus[v.id] === 'ready' || s.vehicleStatus[v.id] === 'proxy'),
+    (s) => s.sceneReady && activeVehicles().every((v) => s.vehicleStatus[v.id] === 'ready' || s.vehicleStatus[v.id] === 'proxy'),
   );
   const warmed = useShowroomStore((s) => s.warmedUp);
   useEffect(() => {
@@ -229,6 +231,8 @@ function ToneMappingSync({ mode }: { mode: THREE.ToneMapping }) {
 }
 
 export default function Experience() {
+  // the scene is keyed by venue in ShowroomApp, so the venue is fixed for this mount
+  const venue = activeVenue();
   const presetId = useShowroomStore((s) => s.lightingPresetId);
   const preset = getPreset(presetId);
   const tier = useShowroomStore(selectTier);
@@ -237,9 +241,15 @@ export default function Experience() {
 
   // URL override for testing/diagnostics: ?quality=auto|high|balanced|performance
   useEffect(() => {
+    // phones / tablets start lower (the start-up benchmark only ever steps down)
+    const st = useShowroomStore.getState();
+    if (!st.perfCalibrated) st.setAutoTier(initialTier());
     const q = new URLSearchParams(window.location.search).get('quality') as QualitySetting | null;
     if (q && (q === 'auto' || q in QUALITY)) useShowroomStore.getState().setQuality(q);
   }, []);
+
+  // the 3D viewer covers the scene: pause it meanwhile
+  const viewerOpen = useShowroomStore((s) => !!s.viewer);
 
   const toneMapping = useMemo(
     () => (profile.postprocessing ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping),
@@ -248,11 +258,11 @@ export default function Experience() {
 
   return (
     <Canvas
-      frameloop={warmedUp ? 'always' : 'never'}
+      frameloop={warmedUp && !viewerOpen ? 'always' : 'never'}
       shadows={{ type: THREE.PCFShadowMap }}
       dpr={1}
       gl={{ antialias: true, powerPreference: 'high-performance', stencil: false }}
-      camera={{ fov: 62, near: 0.05, far: 900, position: START_VIEW.position }}
+      camera={{ fov: 62, near: 0.05, far: 900, position: venue.startView.position }}
       onCreated={({ gl, camera, scene }) => {
         gl.toneMappingExposure = 1;
         // Debug/test hook (used by automated browser tests): /?debug
@@ -265,11 +275,11 @@ export default function Experience() {
       <DprController maxDpr={profile.maxDpr} />
       <AutoQuality />
       {/* light evening haze over the far facades and bell towers */}
-      <fogExp2 attach="fog" args={[preset.sky.hazeColor, 0.0045]} />
+      <fogExp2 attach="fog" args={[preset.sky.hazeColor, venue.fog]} />
       <Suspense fallback={null}>
-        <PiazzaLighting preset={preset} shadowMapSize={tier === 'high' ? preset.sun.shadowMapSize : 2048} />
-        <Piazza />
-        {VEHICLES.map((v) => (
+        <PiazzaLighting preset={preset} shadowMapSize={tier === 'high' ? preset.sun.shadowMapSize : tier === 'balanced' ? 2048 : 1024} probe={venue.probe} shadowHalf={venue.shadowHalf} />
+        {venue.id === 'villa' ? <Villa /> : <Piazza />}
+        {activeVehicles().map((v) => (
           <Vehicle key={v.id} config={v} />
         ))}
         <VehicleLightPool />

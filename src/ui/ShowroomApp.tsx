@@ -1,6 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
+import type { VenueId } from '@/config/venueState';
 import { useShowroomStore } from '@/store/useShowroomStore';
 import { HUD } from './HUD';
 import { LoadingScreen } from './LoadingScreen';
@@ -22,9 +23,15 @@ function hasWebGL2() {
 }
 const noopSubscribe = () => () => undefined;
 
-export function ShowroomApp() {
+/** The showroom app for one venue: /showroom (the piazza) or /villa. */
+export function ShowroomApp({ venue = 'piazza' }: { venue?: VenueId }) {
   // null during SSR, true/false once on the client
   const supported = useSyncExternalStore<boolean | null>(noopSubscribe, hasWebGL2, () => null);
+  // place this venue's cars, art and visitors before the 3D scene mounts (it mounts once WebGL is confirmed)
+  const ready = useShowroomStore((s) => s.venue === venue);
+  useLayoutEffect(() => {
+    useShowroomStore.getState().setVenue(venue);
+  }, [venue]);
   // a fresh session every time the showroom is entered (e.g. after visiting the homepage)
   useEffect(() => () => useShowroomStore.getState().resetSession(), []);
 
@@ -41,7 +48,7 @@ export function ShowroomApp() {
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-[#0b0a09]">
-      <div className="absolute inset-0">{supported && <Experience />}</div>
+      <div className="absolute inset-0">{supported && ready && <Experience key={venue} />}</div>
       <HUD />
       <LoadingScreen />
       <MobileGate />

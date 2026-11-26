@@ -352,8 +352,8 @@ function addSway(m: THREE.Material, uniforms: { uTime: { value: number }; uGust:
   m.customProgramCacheKey = () => 'tree-sway';
 }
 
-/** All trees of the square: stone pines, cypresses, palms and potted olives (merged per material). */
-export function Trees() {
+/** Trees (default: the square's): stone pines, cypresses, palms and potted olives (merged per material). */
+export function Trees({ trees = TREES }: { trees?: [number, number, TreeKind, number][] }) {
   const bark = useTexture(BARK_TEXTURES);
   const soilTex = useTexture(SOIL_TEXTURES);
   const plaster = useTexture(PLASTER_TEXTURES);
@@ -364,9 +364,9 @@ export function Trees() {
     }
     bark.map.colorSpace = THREE.SRGBColorSpace;
     const P: Parts = { bark: [], palmTrunk: [], leaves: [], core: [], pot: [] };
-    TREES.forEach(([x, z, kind, h], i) => BUILDERS[kind](P, x, z, h, rng(311 + i * 97)));
+    trees.forEach(([x, z, kind, h], i) => BUILDERS[kind](P, x, z, h, rng(311 + i * 97)));
     const B: Beds = { curb: [], soil: [], grass: [] };
-    TREES.forEach(([x, z, kind], i) => bed(B, x, z, kind, rng(907 + i * 31)));
+    trees.forEach(([x, z, kind], i) => bed(B, x, z, kind, rng(907 + i * 31)));
     const merge = (list: THREE.BufferGeometry[]) => {
       const g = mergeGeometries(list.map((x) => (x.index ? x.toNonIndexed() : x)));
       list.forEach((x) => x.dispose());
@@ -420,7 +420,7 @@ export function Trees() {
       },
       leavesDepth,
     };
-  }, [bark, soilTex, plaster]);
+  }, [bark, soilTex, plaster, trees]);
   useEffect(
     () => () => {
       Object.values(res.geos).forEach((g) => g.dispose());

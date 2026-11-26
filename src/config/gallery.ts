@@ -4,11 +4,14 @@
  * and, between them, public-domain paintings on easels (images: Wikimedia
  * Commons, fetched by scripts/fetch-paintings.mjs).
  */
+import { activeVenueId } from './venueState';
+import { BOUTIQUE, HALL } from './villa';
 import type { Vec2 } from './showroom';
 
 export interface ArtPiece {
   id: string;
-  kind: 'sculpture' | 'painting';
+  /** product: a boutique piece (villa) — shown by the villa scene itself, with the same details panel */
+  kind: 'sculpture' | 'painting' | 'product';
   title: string;
   /** one line under the title (type · material) */
   subtitle: string;
@@ -27,6 +30,13 @@ export interface ArtPiece {
   plinth: number;
   /** extra yaw of the model (rad) so its best side faces the visitor */
   yaw: number;
+  /**
+   * How the piece is shown: sculptures on a plinth, paintings on an easel (piazza)
+   * or hung on a wall (villa; `position` is then the point on the wall surface).
+   */
+  mount?: 'plinth' | 'easel' | 'wall' | 'product';
+  /** world yaw of the whole exhibit (rad); 0 = facing +X (the piazza gallery row) */
+  facing?: number;
 }
 
 /** x of the gallery row (just inside the left barriers) */
@@ -279,7 +289,88 @@ export const ART_COLLIDER_RADIUS = 0.75;
 /** Walker collider radius around each easel. */
 export const EASEL_COLLIDER_RADIUS = 0.55;
 
-export const getArtPiece = (id: string | null) => GALLERY.find((a) => a.id === id) ?? null;
+/**
+ * The villa's collection: the same works, placed in the hall. Paintings hang on
+ * the walls (back wall facing the entrance, right wall facing the hall);
+ * sculptures stand on plinths by the glass front and beside the back wall.
+ */
+const FACE_IN = -Math.PI / 2; // facing +Z (toward the entrance / the sea)
+const FACE_LEFT = Math.PI; // facing −X (hung on the right wall)
+const WALL_BACK = HALL.minZ + 0.03;
+const WALL_RIGHT = HALL.maxX - 0.03;
+const VILLA_ART: Record<string, Partial<ArtPiece>> = {
+  // sculptures
+  bust: { position: [-4, -0.6], facing: FACE_IN },
+  horse: { position: [4, -0.6], facing: FACE_IN },
+  whale: { position: [-12.6, -0.6], facing: FACE_IN },
+  vase: { position: [12.6, -0.6], facing: FACE_IN },
+  gothic: { position: [-6.4, -11.4], facing: FACE_IN },
+  bull: { position: [6.4, -11.4], facing: FACE_IN },
+  // paintings on the walls (height = long side, plinth = centre height)
+  monalisa: { mount: 'wall', position: [-3.9, WALL_BACK], facing: FACE_IN, height: 1.15, plinth: 2.05 },
+  venus: { mount: 'wall', position: [0, WALL_BACK], facing: FACE_IN, height: 1.75, plinth: 2.2 },
+  athens: { mount: 'wall', position: [4.1, WALL_BACK], facing: FACE_IN, height: 1.4, plinth: 2.15 },
+  matthew: { mount: 'wall', position: [11.3, WALL_BACK], facing: FACE_IN, height: 1.55, plinth: 2.55 },
+  starry: { mount: 'wall', position: [WALL_RIGHT, -4.6], facing: FACE_LEFT, height: 1.35, plinth: 2.1 },
+  sunrise: { mount: 'wall', position: [WALL_RIGHT, -1.0], facing: FACE_LEFT, height: 1.2, plinth: 2.1 },
+};
+/**
+ * The boutique's featured pieces on the display island (villa): they open the
+ * same details panel as the art, and the host introduces them.
+ */
+const [ISLAND_X, ISLAND_Z] = BOUTIQUE.island.position;
+export const PRODUCTS: ArtPiece[] = [
+  {
+    id: 'handbag',
+    kind: 'product',
+    mount: 'product',
+    title: 'Cognac Leather Bag',
+    subtitle: 'Handbag · calfskin leather',
+    description:
+      'A structured top-handle bag cut from soft calfskin in geometric panels, with a rolled handle, a detachable shoulder strap and gold-tone hardware. The leather is left smooth and lightly glazed, so it softens and darkens with use. On the shelves you will find it in black and in burgundy as well.',
+    facts: [
+      { label: 'Material', value: 'Calfskin leather' },
+      { label: 'Colour', value: 'Cognac · black · burgundy' },
+      { label: 'Hardware', value: 'Gold-tone brass' },
+      { label: 'Size', value: '29 × 19 × 12 cm' },
+    ],
+    modelUrl: '/models/villa/handbag.glb',
+    position: [ISLAND_X - 0.25, ISLAND_Z + 0.1],
+    height: 0.3,
+    plinth: BOUTIQUE.island.height,
+    yaw: 0,
+  },
+  {
+    id: 'sneakers',
+    kind: 'product',
+    mount: 'product',
+    title: 'Suede Court Sneakers',
+    subtitle: 'Sneakers · suede and natural rubber',
+    description:
+      'A low-top court sneaker in soft taupe suede with tonal laces, a debossed side panel and a leather lining. It sits on a natural gum-rubber cupsole with a pebbled heel, stitched for a clean profile that works with tailoring as well as denim.',
+    facts: [
+      { label: 'Upper', value: 'Suede' },
+      { label: 'Lining', value: 'Leather' },
+      { label: 'Sole', value: 'Natural gum rubber' },
+      { label: 'Colour', value: 'Taupe' },
+    ],
+    modelUrl: '/models/villa/sneaker.glb',
+    position: [ISLAND_X + 0.45, ISLAND_Z - 0.08],
+    height: 0.12,
+    plinth: BOUTIQUE.island.height,
+    yaw: 0,
+  },
+];
+
+const villaArt: ArtPiece[] = [...GALLERY.filter((a) => VILLA_ART[a.id]).map((a) => ({ ...a, ...VILLA_ART[a.id] })), ...PRODUCTS];
+
+/** The art of the active venue, placed for it. */
+export const activeArt = (): ArtPiece[] => (activeVenueId() === 'villa' ? villaArt : GALLERY);
+
+/** How a piece is mounted (defaults: sculptures on plinths, paintings on easels). */
+export const mountOf = (a: ArtPiece) => a.mount ?? (a.kind === 'sculpture' ? 'plinth' : a.kind === 'product' ? 'product' : 'easel');
+
+export const getArtPiece = (id: string | null) => activeArt().find((a) => a.id === id) ?? null;
 
 /** Where the "Gallery" menu entry / the host take the visitor: in front of the row, seeing every piece. */
 export const GALLERY_VIEW = {

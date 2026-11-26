@@ -159,7 +159,7 @@ float caustic(vec2 uv, float t) {
 // ---------------------------------------------------------------- textures
 
 /** Tileable ripple normal map (sum of sines with integer frequencies → seamless). */
-function rippleNormalTexture() {
+export function rippleNormalTexture() {
   const S = 256;
   const c = document.createElement('canvas');
   c.width = c.height = S;

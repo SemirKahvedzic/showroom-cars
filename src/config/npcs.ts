@@ -3,6 +3,7 @@
  * scripts/prepare-npcs.mjs). Each one stands at `position` (x, z), faces and
  * looks at `lookAt`, and is scaled to a real body height.
  */
+import { activeVenueId } from './venueState';
 import type { Vec2, Vec3 } from './showroom';
 
 export interface NpcDef {
@@ -273,6 +274,104 @@ export const NPCS: NpcDef[] = [
     outfit: { dark: '#2f3b2f' },
   },
 ];
+
+/** Visitors in the villa: in the boutique, at the car and the art, on the terrace. */
+export const VILLA_NPCS: NpcDef[] = [
+  {
+    id: 'v-boutique-a',
+    modelUrl: '/models/npc/fashion.glb',
+    height: 1.72,
+    position: [-9.2, -6.3],
+    lookAt: [-10.4, 1.0, -7.4],
+    arms: 'relaxed',
+    collider: true,
+    outfit: { mid: '#e6dccb' },
+  },
+  {
+    id: 'v-boutique-b',
+    modelUrl: '/models/npc/woman.glb',
+    height: 1.67,
+    position: [-12.8, -11.6],
+    lookAt: [-12.8, 1.5, -13.7],
+    arms: 'behind',
+    collider: true,
+    outfit: { light: '#b89a7c', dark: '#1d1b1a' },
+  },
+  {
+    id: 'v-car',
+    modelUrl: '/models/npc/man.glb',
+    height: 1.8,
+    position: [3.3, -1.7],
+    lookAt: [0, 0.8, -6],
+    arms: 'behind',
+    collider: true,
+    outfit: { dark: '#1f2a44' },
+  },
+  {
+    id: 'v-photo',
+    modelUrl: '/models/npc/fashion.glb',
+    height: 1.7,
+    position: [-5.3, -2.6],
+    lookAt: [0, 0.9, -6],
+    arms: 'relaxed',
+    collider: true,
+    behavior: 'photo',
+    outfit: { mid: '#3e4a5c' },
+  },
+  {
+    id: 'v-art',
+    modelUrl: '/models/npc/woman.glb',
+    height: 1.66,
+    position: [3.0, -11.0],
+    lookAt: [4.1, 2.0, -13.7],
+    arms: 'behind',
+    collider: true,
+    outfit: { light: '#e8e2d6', dark: '#2a2622' },
+  },
+  {
+    id: 'v-terrace-a',
+    modelUrl: '/models/npc/man.glb',
+    height: 1.82,
+    position: [-15.2, 7.6],
+    lookAt: [-14.0, 1.6, 8.7],
+    arms: 'relaxed',
+    collider: true,
+    behavior: 'talk',
+    outfit: { dark: '#d9d2c4' },
+  },
+  {
+    id: 'v-terrace-b',
+    modelUrl: '/models/npc/woman.glb',
+    height: 1.67,
+    position: [-14.0, 8.7],
+    lookAt: [-15.2, 1.6, 7.6],
+    arms: 'relaxed',
+    collider: true,
+    behavior: 'talk',
+    outfit: { light: '#7a2e3a', dark: '#1b1b1f' },
+  },
+  {
+    id: 'v-stroller',
+    modelUrl: '/models/npc/fashion.glb',
+    height: 1.7,
+    position: [16, 6],
+    lookAt: [16, 1.6, 15],
+    arms: 'relaxed',
+    collider: false,
+    behavior: 'walk',
+    path: [
+      [16, 6],
+      [16, 15.2],
+      [12.4, 15.4],
+      [11.8, 6.2],
+    ],
+    speed: 0.95,
+    outfit: { mid: '#f1ece2' },
+  },
+];
+
+/** The visitors of the active venue. */
+export const activeNpcs = (): NpcDef[] => (activeVenueId() === 'villa' ? VILLA_NPCS : NPCS);
 
 /** Walker collider radius around a standing figure. */
 export const NPC_COLLIDER_RADIUS = 0.45;

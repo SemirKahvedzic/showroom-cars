@@ -1,3 +1,5 @@
+import { activeVenueId } from './venueState';
+import { CAR_SPOT } from './villa';
 import type { Vec3 } from './showroom';
 import type { CarModelDefinition } from './carModel';
 import { CAR_CONCEPT } from './models/carconcept';
@@ -129,4 +131,12 @@ export const VEHICLES: VehicleConfig[] = [
   },
 ];
 
-export const getVehicle = (id: string | null) => VEHICLES.find((v) => v.id === id) ?? null;
+/** The villa shows one car — Argento GT on its plinth in the middle of the hall. */
+const VILLA_CARS: { id: string; position: Vec3; rotationY: number }[] = [{ id: 'argento', position: [...CAR_SPOT.position], rotationY: CAR_SPOT.rotationY }];
+
+const villaCars = VILLA_CARS.map((p) => ({ ...VEHICLES.find((v) => v.id === p.id)!, position: p.position, rotationY: p.rotationY }));
+
+/** The cars of the active venue, placed for it (the catalogue above holds the piazza layout). */
+export const activeVehicles = (): VehicleConfig[] => (activeVenueId() === 'villa' ? villaCars : VEHICLES);
+
+export const getVehicle = (id: string | null) => activeVehicles().find((v) => v.id === id) ?? null;

@@ -182,6 +182,7 @@ export function DriveCar({ track }: { track: Track }) {
       useDriveStore.subscribe((s, p) => {
         if (s.muted !== p.muted) audio.setMuted(s.muted);
         if (s.paused !== p.paused) audio.setMuted(s.muted || s.paused);
+        if (s.coachSpeaking !== p.coachSpeaking) audio.setDucked(s.coachSpeaking);
       }),
     [audio],
   );

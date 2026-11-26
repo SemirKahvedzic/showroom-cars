@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { DEFAULT_PRESET } from '@/config/lighting';
+import { setActiveVenueId, type VenueId } from '@/config/venueState';
+import { VENUES } from '@/config/venues';
 import type { QualitySetting, QualityTier } from '@/config/quality';
 import type { PartId } from '@/config/carModel';
 
@@ -51,6 +53,10 @@ export type CameraCommand =
 export type VehicleStatus = 'loading' | 'ready' | 'proxy';
 
 interface ShowroomState {
+  /** which venue is shown: the open-air piazza or the villa on the cliff */
+  venue: VenueId;
+  /** switch venue: places its cars / art / visitors and starts a fresh session (the scene reloads) */
+  setVenue: (v: VenueId) => void;
   mode: CameraMode;
   selectedId: string | null;
   hoveredId: string | null;
@@ -82,6 +88,9 @@ interface ShowroomState {
   /** Art piece whose details panel is open. */
   artPanelId: string | null;
   openArt: (id: string | null) => void;
+  /** The centred 3D viewer (rotate / zoom a car or an artwork on its own). */
+  viewer: ViewerTarget | null;
+  openViewer: (v: ViewerTarget | null) => void;
   /** Car the user asked to test-drive; the HUD navigates to the track. */
   driveRequest: string | null;
   requestDrive: (id: string) => void;
@@ -119,7 +128,35 @@ interface ShowroomState {
 
 let nonce = 0;
 
+/** State of a fresh visit (entering the showroom or switching venue). */
+const freshSession = (): Partial<ShowroomState> => ({
+      mode: 'explore',
+      selectedId: null,
+      hoveredId: null,
+      nearbyCarId: null,
+      occupiedCarId: null,
+      pointerLocked: false,
+      sceneReady: false,
+      lightingReady: false,
+      warmedUp: false,
+      perfCalibrated: false,
+      vehicleStatus: {},
+      assetErrors: [],
+      cameraCommand: null,
+      driveRequest: null,
+      nearbyArtId: null,
+      artPanelId: null,
+      viewer: null,
+    });
+
+export type ViewerTarget = { kind: 'car' | 'art'; id: string };
+
 export const useShowroomStore = create<ShowroomState>((set) => ({
+  venue: 'piazza',
+  setVenue: (venue) => {
+    setActiveVenueId(venue);
+    set({ venue, lightingPresetId: VENUES[venue].preset.id, ...freshSession() });
+  },
   mode: 'explore',
   selectedId: null,
   hoveredId: null,
@@ -145,6 +182,8 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
   setNearbyArt: (nearbyArtId) => set({ nearbyArtId }),
   artPanelId: null,
   openArt: (artPanelId) => set({ artPanelId }),
+  viewer: null,
+  openViewer: (viewer) => set({ viewer }),
 
   enterCar: (id) => set({ selectedId: id, cameraCommand: { kind: 'enterCar', id, nonce: ++nonce } }),
   exitCar: () => set({ cameraCommand: { kind: 'exitCar', nonce: ++nonce } }),
@@ -198,25 +237,7 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
   setLightingReady: (lightingReady) => set({ lightingReady }),
   setWarmedUp: (warmedUp) => set({ warmedUp }),
   setPerfCalibrated: (perfCalibrated) => set({ perfCalibrated }),
-  resetSession: () =>
-    set({
-      mode: 'explore',
-      selectedId: null,
-      hoveredId: null,
-      nearbyCarId: null,
-      occupiedCarId: null,
-      pointerLocked: false,
-      sceneReady: false,
-      lightingReady: false,
-      warmedUp: false,
-      perfCalibrated: false,
-      vehicleStatus: {},
-      assetErrors: [],
-      cameraCommand: null,
-      driveRequest: null,
-      nearbyArtId: null,
-      artPanelId: null,
-    }),
+  resetSession: () => set({ ...freshSession() }),
   setVehicleStatus: (id, s) => set((st) => ({ vehicleStatus: { ...st.vehicleStatus, [id]: s } })),
   reportAssetError: (msg) =>
     set((st) => (st.assetErrors.includes(msg) ? st : { assetErrors: [...st.assetErrors, msg] })),

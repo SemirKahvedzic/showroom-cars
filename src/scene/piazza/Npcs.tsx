@@ -1,14 +1,15 @@
 'use client';
 import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { selectTier, useShowroomStore } from '@/store/useShowroomStore';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { NPCS, type NpcDef } from '@/config/npcs';
+import { activeNpcs, NPCS, VILLA_NPCS, type NpcDef } from '@/config/npcs';
 import { DRACO_PATH } from '../vehicles/VehicleModel';
 import { AssetErrorBoundary } from '../utils/ErrorBoundary';
 
-for (const n of NPCS) useGLTF.preload(n.modelUrl, DRACO_PATH);
+for (const url of new Set([...NPCS, ...VILLA_NPCS].map((n) => n.modelUrl))) useGLTF.preload(url, DRACO_PATH);
 
 const UP = new THREE.Vector3(0, 1, 0);
 const tmpA = new THREE.Vector3();
@@ -112,8 +113,12 @@ function outfitMaterial(src: THREE.MeshStandardMaterial, outfit: NonNullable<Npc
           float sat = (mx - mn) / max(mx, 1e-3);
           float warm = step(sr.b, sr.g) * step(sr.g, sr.r);
           float skin = warm * smoothstep(0.08, 0.16, sat) * (1.0 - smoothstep(0.55, 0.7, sat)) * smoothstep(0.32, 0.42, l);
-          // head / hands always kept; the neck only where it actually shows skin
-          float keep = max(smoothstep(0.45, 0.75, vKeep), smoothstep(0.2, 0.5, vNeck) * skin);
+          // hair: same warm hue as the camel coat, but darker and clearly more saturated
+          // (measured on the atlas: hair sat ≈ 0.6, l < 0.42; coat sat ≤ 0.51) — long hair hangs
+          // down the back over the coat, so the bones can't tell them apart
+          float hair = smoothstep(0.5, 0.57, sat) * (1.0 - smoothstep(0.38, 0.46, l));
+          // head / hands always kept; the neck only where it actually shows skin; hair everywhere
+          float keep = max(max(smoothstep(0.45, 0.75, vKeep), smoothstep(0.2, 0.5, vNeck) * skin), hair);
           float garment = 1.0 - keep;
           diffuseColor.rgb = mix(lin, recol, garment);
         }`,
@@ -427,9 +432,12 @@ function Npc({ def }: { def: NpcDef }) {
 
 /** All visitors on the square. */
 export function Npcs() {
+  // fewer visitors on the lowest tier (each one is a skinned, animated mesh)
+  const lean = useShowroomStore((s) => selectTier(s) === 'performance');
+  const npcs = activeNpcs();
   return (
     <group name="npcs">
-      {NPCS.map((n) => (
+      {(lean ? npcs.slice(0, Math.ceil(npcs.length / 2)) : npcs).map((n) => (
         <AssetErrorBoundary key={n.id} fallback={null}>
           <Suspense fallback={null}>
             <Npc def={n} />

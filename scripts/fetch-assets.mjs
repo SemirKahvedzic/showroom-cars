@@ -1,10 +1,13 @@
 // Downloads all external assets used by the showroom and writes an asset manifest.
 // Usage: npm run fetch-assets
-// Sources: Poly Haven (CC0) via https://api.polyhaven.com, three.js example models (see manifest).
+// Sources: Poly Haven (CC0) via https://api.polyhaven.com, ambientCG (CC0) via https://ambientcg.com,
+// three.js example models (see manifest).
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(ROOT, 'public');
@@ -18,7 +21,19 @@ const TEXTURES = [
   { id: 'pine_bark', role: 'Umbrella pine trunks and limbs', size: 1024 },
   { id: 'roof_planks', role: 'Eaves: rafters, soffit planks, fascia, flower boxes', size: 1024 },
   { id: 'forrest_ground_01', role: 'Tree beds: soil with pine needles and twigs', size: 1024 },
+  { id: 'marble_01', role: 'Villa: polished marble floor of the hall, car plinth, island top', size: 2048 },
+  { id: 'oak_veneer_01', role: 'Villa: oak ceiling slats, wardrobe interiors', size: 1024 },
+  { id: 'american_walnut_veneer', role: 'Villa: walnut wardrobes, plinths, sofa base', size: 1024 },
+  { id: 'beige_wall_001', role: 'Villa: smooth plaster walls', size: 1024 },
+  { id: 'marble_cliff_01', role: 'Villa: cliff below the terrace', size: 1024 },
+  { id: 'concrete_tiles_02', role: 'Villa: large limestone-like terrace pavers', size: 2048 },
+  { id: 'rough_linen', role: 'Villa: linen sofa and cushions (relief only; colour set in code)', size: 1024 },
+  { id: 'velour_velvet', role: 'Villa: velvet cushions (relief only; colour set in code)', size: 1024 },
+  { id: 'rocky_terrain_02', role: 'Villa: the coast around the house (grass, scrub and rock seen from above)', size: 2048 },
 ];
+/** ambientCG materials (CC0): id → output folder under public/textures. */
+const AMBIENT = [{ id: 'Carpet016', dir: 'carpet016', role: 'Villa: soft beige wool rug in the lounge', size: 1024 }];
+
 const HDRIS = [
   { id: 'belfast_sunset_puresky', role: 'Piazza sunset: environment lighting + sky backdrop (pure sky: no ground, no objects)' },
   { id: 'sunset_fairway', role: 'Test drive track: environment lighting + sky backdrop' },
@@ -53,6 +68,29 @@ async function fetchTexture({ id, size }) {
     console.log('  ✓', path.relative(ROOT, target));
   }
   return out;
+}
+
+/** ambientCG: download the 1K JPG zip, unpack it and keep colour, normal (GL) and roughness. */
+async function fetchAmbient({ id, dir, size }) {
+  const out = path.join(PUB, 'textures', dir);
+  const targets = { diff: path.join(out, 'diff.jpg'), nor: path.join(out, 'nor.jpg'), rough: path.join(out, 'rough.jpg') };
+  if ((await exists(targets.diff)) && (await exists(targets.nor)) && (await exists(targets.rough))) return;
+  await fs.mkdir(out, { recursive: true });
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'acg-'));
+  const zip = path.join(tmp, `${id}.zip`);
+  await fs.writeFile(zip, await buffer(`https://ambientcg.com/get?file=${id}_1K-JPG.zip`));
+  // Windows' own tar.exe (bsdtar) reads zip — a GNU tar earlier on PATH (Git Bash) does not
+  if (process.platform === 'win32') execFileSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', tmp]);
+  else execFileSync('unzip', ['-o', '-q', zip, '-d', tmp]);
+  const src = { diff: 'Color', nor: 'NormalGL', rough: 'Roughness' };
+  for (const [k, suffix] of Object.entries(src)) {
+    await sharp(path.join(tmp, `${id}_1K-JPG_${suffix}.jpg`))
+      .resize(size, size, { fit: 'inside' })
+      .jpeg({ quality: k === 'diff' ? 82 : 78, mozjpeg: true })
+      .toFile(targets[k]);
+    console.log('  ✓', path.relative(ROOT, targets[k]));
+  }
+  await fs.rm(tmp, { recursive: true, force: true });
 }
 
 async function fetchHdri({ id }) {
@@ -101,6 +139,7 @@ async function main() {
   console.log('Textures');
   const texSources = {};
   for (const t of TEXTURES) texSources[t.id] = await fetchTexture(t);
+  for (const a of AMBIENT) await fetchAmbient(a);
   console.log('HDRI');
   let hdri;
   for (const h of HDRIS) hdri = await fetchHdri(h);
@@ -129,6 +168,12 @@ async function main() {
     ...TEXTURES.map((t) => `| ${t.id} | ${t.role} | https://polyhaven.com/a/${t.id} | public/textures/${t.id}/ (diff/nor/rough JPG, ≤${t.size}px) |`),
     ...HDRIS.map((h) => `| ${h.id} | ${h.role} | https://polyhaven.com/a/${h.id} | public/hdri/${h.id}_1k.hdr (lighting), ${h.id}_bg.jpg (4096×2048 backdrop) |`),
     '',
+    '## ambientCG (CC0 1.0 — https://docs.ambientcg.com/license/)',
+    '',
+    '| Asset | Use | Page | Optimized output |',
+    '|---|---|---|---|',
+    ...AMBIENT.map((a) => `| ${a.id} | ${a.role} | https://ambientcg.com/view?id=${a.id} | public/textures/${a.dir}/ (diff/nor/rough JPG, ≤${a.size}px) |`),
+    '',
     '## Piazza: models, artworks, video',
     '',
     '| File | Source | Author | License |',
@@ -137,6 +182,8 @@ async function main() {
     '| models/art/*.glb (6 sculptures) | Poly Haven — marble_bust_01 (Rico Cilliers), horse_statue_01 (Rico Cilliers), gothic_statue (Benny Weimer), bull_head (Tina), bronze_whale_statue (Tina), antique_ceramic_vase_01 (James Ray Cock) | see left | CC0 |',
     '| art/*.jpg (6 paintings) | Wikimedia Commons (scripts/fetch-paintings.mjs): Botticelli, Leonardo da Vinci, Raphael, Caravaggio, Monet, Van Gogh | the artists | Public domain (PD-Art) |',
     '| video/led/clip1–6.webm (stage LED wall) | Wikimedia Commons, 480p transcodes (scripts/fetch-led-video.mjs, list in video/led/clips.json) | Alexis Clips (CC BY 4.0), TP Tour / Scuderia Alfa Romeo Tirol (CC BY 3.0), VSV Viaggisportvacanze (CC BY-SA 4.0) | CC BY / CC BY-SA |',
+    '| models/villa/*.glb (villa furniture: lounge chair, ottoman, coffee tables, pendant lamp, media cabinet, plants, vase) | Poly Haven — mid_century_lounge_chair, Ottoman_01, coffee_table_round_01, modern_coffee_table_01, modern_ceiling_lamp_01, modern_wooden_cabinet, potted_plant_02, potted_plant_04, ceramic_vase_01 (scripts/prepare-polyhaven-models.mjs) | Poly Haven | CC0 |',
+    '| models/villa/handbag*.glb, sneaker*.glb (boutique) | Models supplied by the project owner (scripts/prepare-boutique.mjs) | — | All rights reserved |',
     '| host/host.jpg (guide avatar) | Portrait of the project owner, used with permission | — | All rights reserved |',
     '',
     '## Libraries',

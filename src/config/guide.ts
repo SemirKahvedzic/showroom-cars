@@ -5,11 +5,14 @@
  */
 import type { Vec3 } from './showroom';
 import { GALLERY_VIEW } from './gallery';
+import type { VenueId } from './venueState';
+import { VILLA_BOUTIQUE_VIEW, VILLA_GALLERY_VIEW, VILLA_TERRACE_VIEW } from './villa';
 
 export type GuideAction =
   | { kind: 'inspect'; carId: string; label: string }
   | { kind: 'goto'; position: Vec3; target: Vec3; label: string }
-  | { kind: 'drive'; label: string };
+  | { kind: 'drive'; label: string }
+  | { kind: 'venue'; venue: VenueId; label: string };
 
 export interface GuideTopic {
   id: string;
@@ -93,6 +96,77 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     ],
     action: { kind: 'goto', position: [3, 1.7, -9], target: [0, 5, -24], label: 'Show me the church' },
   },
+  {
+    id: 'villa',
+    label: 'The villa',
+    lines: [
+      'Up on the cliff above the sea stands our villa: a modern house with Argento GT in its gallery hall, a boutique full of handbags and sneakers, and the same masterpieces on its walls.',
+      'Use the Villa button at the top, or follow me there now.',
+    ],
+    action: { kind: 'venue', venue: 'villa', label: 'Take me to the villa' },
+  },
+];
+
+/** Villa: the host's topics inside the house and on the terrace. */
+export const VILLA_TOPICS: GuideTopic[] = [
+  {
+    id: 'welcome',
+    label: 'Welcome',
+    lines: [
+      'Welcome to the villa! I’m Semir. Tonight the house on the cliff is open to you, with the sun going down over the sea.',
+      'Walk in through any of the three glass portals. Inside: Argento GT, a boutique, and our art collection. Pick a topic, or simply explore.',
+    ],
+  },
+  {
+    id: 'controls',
+    label: 'How to move',
+    lines: [
+      'Use W A S D to walk and drag to look around. Click empty space for mouse-look, and press Esc to release it.',
+      'R brings you back to the terrace, F switches to full screen and H shows all shortcuts. On a phone, use the joystick and swipe to look.',
+    ],
+  },
+  {
+    id: 'car',
+    label: 'Argento GT',
+    lines: [
+      'In the middle of the hall, on its own plinth: Argento GT, a liquid-silver mid-engine concept.',
+      'Walk up to it, or click it, to inspect it. The dots on the car open its doors and lights, turn the wheels or let you sit inside.',
+    ],
+    action: { kind: 'inspect', carId: 'argento', label: 'Show me Argento GT' },
+  },
+  {
+    id: 'boutique',
+    label: 'The boutique',
+    lines: [
+      'On the left is the boutique: open walnut wardrobes with folded knitwear and lit shelves of leather handbags and suede sneakers.',
+      'The round island in the middle shows this season’s pieces: a cognac leather bag and suede court sneakers. Click either of them, or walk up and press E, to see the details.',
+    ],
+    action: { kind: 'goto', position: VILLA_BOUTIQUE_VIEW.position, target: VILLA_BOUTIQUE_VIEW.target, label: 'Show me the boutique' },
+  },
+  {
+    id: 'gallery',
+    label: 'The art',
+    lines: [
+      'The collection hangs on the walls: Botticelli, Leonardo and Raphael on the back wall, Caravaggio above the lounge, Monet and Van Gogh on the right.',
+      'Six sculptures stand on plinths by the glass and beside the back wall. Step up to any piece and press E, or DETAILS, for its story.',
+    ],
+    action: { kind: 'goto', position: VILLA_GALLERY_VIEW.position, target: VILLA_GALLERY_VIEW.target, label: 'Show me the paintings' },
+  },
+  {
+    id: 'terrace',
+    label: 'The terrace',
+    lines: [
+      'Outside, the terrace runs along the whole house, with an infinity pool that seems to pour straight into the sea.',
+      'Walk to the glass balustrade at the edge of the cliff: the sunset from here is the best in the house.',
+    ],
+    action: { kind: 'goto', position: VILLA_TERRACE_VIEW.position, target: VILLA_TERRACE_VIEW.target, label: 'Take me to the terrace' },
+  },
+  {
+    id: 'piazza',
+    label: 'The piazza',
+    lines: ['Down in Vallemira, the open-air showroom on the piazza has three cars, a stage and the gallery. Shall we go back?'],
+    action: { kind: 'venue', venue: 'piazza', label: 'Back to the piazza' },
+  },
 ];
 
 /** Short contextual lines when the visitor reaches something (placeholders filled in by the UI). */
@@ -100,4 +174,5 @@ export const GUIDE_TIPS = {
   car: 'This is {name}: {subtitle}. Use the dots on the car to try its features.',
   carDrivable: 'This is {name}: {subtitle}. Press G when you’re ready for a test drive!',
   art: '{title}, {subtitle}. Press E for the full story.',
+  product: 'This is our {title}: {subtitle}. Click it, or press E, for the details.',
 };

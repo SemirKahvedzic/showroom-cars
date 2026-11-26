@@ -39,14 +39,14 @@ const icon = (d: ReactNode) => (
 
 export function HomePage() {
   const router = useRouter();
-  const [entering, setEntering] = useState(false);
+  const [entering, setEntering] = useState<null | 'piazza' | 'villa'>(null);
 
-  const enter = async () => {
-    setEntering(true);
+  const enter = async (venue: 'piazza' | 'villa') => {
+    setEntering(venue);
     // The click is a user gesture: the only moment browsers allow fullscreen +
     // landscape lock on phones, so do it here before navigating.
     if (window.matchMedia('(pointer: coarse)').matches) await goImmersive();
-    router.push('/showroom');
+    router.push(venue === 'villa' ? '/villa' : '/showroom');
   };
 
   return (
@@ -87,17 +87,30 @@ export function HomePage() {
           <p className="mt-3 max-w-xl text-[13px] leading-relaxed text-white/75 sm:text-[15px]">
             Walk the main square of Vallemira at sunset. Inspect the cars on the red carpet, take one for a test drive, and visit an open-air gallery of masterpieces.
           </p>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
-            onClick={enter}
-            disabled={entering}
-            className="group mt-7 flex items-center gap-3 rounded-full border border-[var(--accent)]/80 bg-[var(--accent)] px-8 py-3.5 text-[12px] font-semibold tracking-[0.35em] text-black shadow-[0_10px_40px_rgba(226,183,122,0.35)] transition hover:brightness-110 disabled:opacity-60"
+            onClick={() => enter('piazza')}
+            disabled={!!entering}
+            className="group flex items-center gap-3 rounded-full border border-[var(--accent)]/80 bg-[var(--accent)] px-8 py-3.5 text-[12px] font-semibold tracking-[0.35em] text-black shadow-[0_10px_40px_rgba(226,183,122,0.35)] transition hover:brightness-110 disabled:opacity-60"
           >
-            {entering ? 'ENTERING…' : 'ENTER THE PIAZZA'}
+            {entering === 'piazza' ? 'ENTERING…' : 'ENTER THE PIAZZA'}
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" className="transition-transform group-hover:translate-x-1" aria-hidden>
               <path d="M5 12h14M13 6l6 6-6 6" />
             </svg>
           </button>
+          <button
+            type="button"
+            onClick={() => enter('villa')}
+            disabled={!!entering}
+            className="group flex items-center gap-3 rounded-full border border-[var(--accent)]/80 bg-black/40 backdrop-blur-sm px-8 py-3.5 text-[12px] font-semibold tracking-[0.35em] text-[var(--accent)] shadow-[0_10px_40px_rgba(0,0,0,0.35)] transition hover:brightness-110 disabled:opacity-60"
+          >
+            {entering === 'villa' ? 'ENTERING…' : 'ENTER THE VILLA'}
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" className="transition-transform group-hover:translate-x-1" aria-hidden>
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </button>
+          </div>
         </div>
 
         <div className="grid w-full max-w-5xl grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">

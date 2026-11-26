@@ -1,12 +1,14 @@
 'use client';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { VEHICLES, getVehicle } from '@/config/vehicles';
+import { activeVehicles, getVehicle } from '@/config/vehicles';
+import { VENUES } from '@/config/venues';
 import { QUALITY, type QualitySetting } from '@/config/quality';
 import { isDrivable } from '@/config/drive';
-import { GALLERY_VIEW, getArtPiece } from '@/config/gallery';
+import { getArtPiece } from '@/config/gallery';
 import { selectFocusCar, selectTier, useShowroomStore } from '@/store/useShowroomStore';
 import { TouchJoystick } from './TouchJoystick';
+import { Viewer3D } from './Viewer3D';
 import { Guide } from './Guide';
 import {
   IconBack,
@@ -89,6 +91,14 @@ export function HUD() {
   const qualityLabel = quality === 'auto' ? `Auto · ${QUALITY[tier].label}` : QUALITY[tier].label;
   const { isFs, toggle: toggleFs } = useFullscreen();
   const router = useRouter();
+  // the active venue (the scene is mounted per venue; switching navigates to its page)
+  const venue = useShowroomStore((s) => s.venue);
+  const venueDef = VENUES[venue];
+  const cars = activeVehicles();
+  const switchVenue = () => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    router.push(venue === 'piazza' ? '/villa' : '/showroom');
+  };
   const leaveShowroom = () => {
     if (document.pointerLockElement) document.exitPointerLock();
     router.push('/');
@@ -155,7 +165,7 @@ export function HUD() {
           <LogoMark className="text-[var(--accent)]" />
           <div className="hidden leading-tight sm:block short:hidden">
             <div className="text-[13px] font-semibold tracking-[0.42em]">VILLA</div>
-            <div className="text-[9px] tracking-[0.3em] text-white/50">OPEN-AIR SHOWROOM</div>
+            <div className="text-[9px] tracking-[0.3em] text-white/50">{venueDef.tagline}</div>
           </div>
         </div>
 
@@ -165,7 +175,7 @@ export function HUD() {
           </IconButton>
           <IconButton
             label="Inspect"
-            onClick={() => inspectVehicle(selectedId ?? hoveredId ?? VEHICLES[1].id)}
+            onClick={() => inspectVehicle(selectedId ?? hoveredId ?? (cars[1] ?? cars[0]).id)}
             active={!!selectedId}
           >
             <IconOrbit />
@@ -183,6 +193,27 @@ export function HUD() {
           <IconButton label="Help" onClick={() => setHelpOpen(!helpOpen)} active={helpOpen} shortcut="H">
             <IconHelp />
           </IconButton>
+          <div className="mx-1 h-6 w-px bg-white/10" />
+          {/* switch venue: the piazza ⇄ the villa on the cliff */}
+          <button
+            type="button"
+            data-control="switchVenue"
+            onClick={switchVenue}
+            title={venue === 'piazza' ? 'Go to the villa' : 'Back to the piazza'}
+            aria-label={venue === 'piazza' ? 'Go to the villa' : 'Back to the piazza'}
+            className="flex h-10 shrink-0 items-center gap-2 rounded-lg px-2.5 text-[11px] font-semibold tracking-[0.2em] text-[var(--accent)] transition-colors hover:bg-white/10 short:h-8 short:px-1.5"
+          >
+            {venue === 'piazza' ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M3 20h18M5 20V10h14v10M8 10V6h11v4M9 14h3v6M15 14h2" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M3 20h18M5 20v-8l7-6 7 6v8M10 20v-5h4v5" />
+              </svg>
+            )}
+            <span className="hidden sm:inline short:hidden">{venue === 'piazza' ? 'VILLA' : 'PIAZZA'}</span>
+          </button>
           <div className="mx-1 h-6 w-px bg-white/10" />
           {/* exit the showroom → homepage (icon only) */}
           <button
@@ -263,6 +294,17 @@ export function HUD() {
               </svg>
             </button>
           )}
+          {!inside && vehicleStatus[selected.id] === 'ready' && (
+            <button
+              type="button"
+              data-control="viewer3d"
+              onClick={() => useShowroomStore.getState().openViewer({ kind: 'car', id: selected.id })}
+              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-full border border-white/25 py-2 text-[11px] font-semibold tracking-[0.3em] text-white/85 transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></svg>
+              3D VIEWER
+            </button>
+          )}
           {vehicleStatus[selected.id] === 'proxy' && (
             <p className="mt-4 rounded-md bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200/90">
               Model unavailable — showing a temporary procedural proxy.
@@ -294,7 +336,7 @@ export function HUD() {
           </div>
         )}
         <div className={`pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-xl p-1 ${panel}`} role="tablist" aria-label="Cars and gallery">
-          {VEHICLES.map((v, i) => {
+          {cars.map((v, i) => {
             const active = v.id === selectedId;
             return (
               <button
@@ -331,7 +373,7 @@ export function HUD() {
             data-control="gotoGallery"
             onClick={() => {
               if (document.pointerLockElement) document.exitPointerLock();
-              useShowroomStore.getState().gotoView(GALLERY_VIEW.position, GALLERY_VIEW.target);
+              useShowroomStore.getState().gotoView(venueDef.galleryView.position, venueDef.galleryView.target);
             }}
             className="flex min-w-[150px] items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors [@media(pointer:coarse)]:min-w-[104px] [@media(pointer:coarse)]:gap-2 [@media(pointer:coarse)]:px-2 [@media(pointer:coarse)]:py-1.5 short:min-w-[78px] short:gap-1.5 short:py-1 hover:bg-white/8"
           >
@@ -362,6 +404,7 @@ export function HUD() {
       )}
 
       <Guide />
+      <Viewer3D />
       <TouchJoystick />
       {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
     </div>
@@ -430,9 +473,17 @@ function ArtPanel({ id }: { id: string }) {
     >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <div className="text-[10px] tracking-[0.3em] text-[var(--accent)]">OPEN-AIR GALLERY</div>
+          <div className="text-[10px] tracking-[0.3em] text-[var(--accent)]">{piece.kind === 'product' ? 'THE BOUTIQUE' : VENUES[useShowroomStore.getState().venue].galleryLabel}</div>
           <h2 className="mt-1 text-xl font-light tracking-wide md:text-2xl">{piece.title}</h2>
           <p className="mt-1 text-[12px] text-white/55">{piece.subtitle}</p>
+          {/* short screens (phones in landscape): the 3D button up top, where it can be reached without scrolling */}
+          <button
+            type="button"
+            onClick={() => useShowroomStore.getState().openViewer({ kind: 'art', id: piece.id })}
+            className="mt-2 hidden items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1 text-[10px] font-semibold tracking-[0.25em] text-black short:inline-flex"
+          >
+            VIEW IN 3D
+          </button>
         </div>
         <button type="button" onClick={close} aria-label="Close details" title="Close (Esc)" className="rounded-md p-1 text-white/60 hover:bg-white/10 hover:text-white">
           <IconClose />
@@ -447,6 +498,15 @@ function ArtPanel({ id }: { id: string }) {
           </div>
         ))}
       </dl>
+      <button
+        type="button"
+        data-control="viewer3d"
+        onClick={() => useShowroomStore.getState().openViewer({ kind: 'art', id: piece.id })}
+        className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-[11px] font-semibold tracking-[0.3em] text-black transition hover:brightness-110 short:hidden"
+      >
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></svg>
+        VIEW IN 3D
+      </button>
     </aside>
   );
 }
