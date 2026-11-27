@@ -4,3 +4,12 @@
  * Read every frame by the explore controller.
  */
 export const virtualInput = { x: 0, y: 0 };
+
+type GroundPoint = { x: number; z: number };
+
+/**
+ * Point-and-click / tap-to-walk state, shared by the explore controller and the
+ * ground marker: `hover` = where a click would send the visitor (mouse only),
+ * `target` = where the visitor is walking to right now.
+ */
+export const walkPoint: { hover: GroundPoint | null; target: GroundPoint | null } = { hover: null, target: null };

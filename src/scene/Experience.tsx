@@ -18,6 +18,7 @@ import { Piazza } from './piazza/Piazza';
 import { Villa } from './villa/Villa';
 import { Vehicle } from './vehicles/Vehicle';
 import { CameraRig } from './camera/CameraRig';
+import { WalkMarker } from './camera/WalkMarker';
 import { VehicleLightPool } from './vehicles/interaction/VehicleLightPool';
 import { vehicleRegistry } from './vehicles/registry';
 
@@ -287,6 +288,7 @@ export default function Experience() {
       </Suspense>
       <WarmUp />
       <CameraRig />
+      <WalkMarker />
       {profile.postprocessing && (
         <EffectComposer key={`fx-${profile.multisampling}-${profile.ao ? 'ao' : 'noao'}`} multisampling={profile.multisampling}>
           {/* contact shadows/occlusion in corners, under furniture and cars, in wheel arches (world units = metres) */}

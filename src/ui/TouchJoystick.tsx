@@ -17,10 +17,11 @@ const subscribe = (cb: () => void) => {
 export function TouchJoystick() {
   const isTouch = useSyncExternalStore(subscribe, () => coarseQuery().matches, () => false);
   const mode = useShowroomStore((s) => s.mode);
+  const tapToWalk = useShowroomStore((s) => s.walkTouch === 'point');
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const origin = useRef<{ x: number; y: number; id: number; r: number } | null>(null);
 
-  if (!isTouch || mode !== 'explore') return null;
+  if (!isTouch || mode !== 'explore' || tapToWalk) return null;
 
   const update = (cx: number, cy: number) => {
     if (!origin.current) return;

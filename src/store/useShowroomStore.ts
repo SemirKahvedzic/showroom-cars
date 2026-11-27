@@ -52,6 +52,20 @@ export type CameraCommand =
 
 export type VehicleStatus = 'loading' | 'ready' | 'proxy';
 
+/** How the visitor walks on a desktop: WASD keys (+ mouse-look) or click the ground to walk there. */
+export type WalkDesktop = 'keys' | 'point';
+/** How the visitor walks on a touch device (phone / iPad): on-screen joystick or tap the ground to walk there. */
+export type WalkTouch = 'joystick' | 'point';
+
+const WALK_KEY = 'solare.walk';
+function saveWalk(w: { walkDesktop: WalkDesktop; walkTouch: WalkTouch }) {
+  try {
+    localStorage.setItem(WALK_KEY, JSON.stringify(w));
+  } catch {
+    /* private mode / storage blocked: the choice just isn't remembered */
+  }
+}
+
 interface ShowroomState {
   /** which venue is shown: the open-air piazza or the villa on the cliff */
   venue: VenueId;
@@ -94,6 +108,13 @@ interface ShowroomState {
   /** Car the user asked to test-drive; the HUD navigates to the track. */
   driveRequest: string | null;
   requestDrive: (id: string) => void;
+  /** walking style per device class (chosen in the walk menu, remembered in this browser) */
+  walkDesktop: WalkDesktop;
+  walkTouch: WalkTouch;
+  setWalkDesktop: (w: WalkDesktop) => void;
+  setWalkTouch: (w: WalkTouch) => void;
+  /** read the remembered walking style (called once on the client after mount) */
+  loadWalk: () => void;
 
   // actions
   enterCar: (id: string) => void;
@@ -178,6 +199,30 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
   cars: {},
   driveRequest: null,
   requestDrive: (driveRequest) => set({ driveRequest }),
+  walkDesktop: 'keys',
+  walkTouch: 'joystick',
+  setWalkDesktop: (walkDesktop) =>
+    set((st) => {
+      saveWalk({ walkDesktop, walkTouch: st.walkTouch });
+      return { walkDesktop };
+    }),
+  setWalkTouch: (walkTouch) =>
+    set((st) => {
+      saveWalk({ walkDesktop: st.walkDesktop, walkTouch });
+      return { walkTouch };
+    }),
+  loadWalk: () => {
+    try {
+      const w = JSON.parse(localStorage.getItem(WALK_KEY) ?? 'null') as { walkDesktop?: string; walkTouch?: string } | null;
+      if (!w) return;
+      set({
+        walkDesktop: w.walkDesktop === 'point' ? 'point' : 'keys',
+        walkTouch: w.walkTouch === 'point' ? 'point' : 'joystick',
+      });
+    } catch {
+      /* nothing remembered */
+    }
+  },
   nearbyArtId: null,
   setNearbyArt: (nearbyArtId) => set({ nearbyArtId }),
   artPanelId: null,

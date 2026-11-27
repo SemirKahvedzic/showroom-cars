@@ -5,7 +5,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, useGLTF, useTexture } from '@react-three/drei';
 import { Bloom, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { GOLDEN_HOUR, solveSky } from '@/config/lighting';
+import { PIAZZA_SUNSET, solveSky } from '@/config/lighting';
 import { QUALITY } from '@/config/quality';
 import { DRIVE_CAR_ID } from '@/config/drive';
 import { getVehicle } from '@/config/vehicles';
@@ -16,7 +16,8 @@ import { DRACO_PATH } from '../vehicles/VehicleModel';
 import { TrackScene } from './TrackScene';
 import { DriveCar } from './DriveCar';
 
-const PRESET = GOLDEN_HOUR;
+// pure-sky sunset panorama (no ground, trees or buildings in the picture): only the road's own scenery is seen
+const PRESET = PIAZZA_SUNSET;
 const SKY = solveSky(PRESET);
 const SUN_DIR = new THREE.Vector3(...SKY.sunDirection).normalize();
 
@@ -49,7 +50,7 @@ function Sun() {
     <directionalLight
       ref={light}
       color={PRESET.sun.color}
-      intensity={2.6}
+      intensity={3.1}
       castShadow
       shadow-mapSize={[2048, 2048]}
       shadow-bias={-0.0004}
@@ -120,10 +121,10 @@ export default function DriveExperience() {
       camera={{ fov: 58, near: 0.1, far: 3000, position: [0, 3, -8] }}
     >
       <fog attach="fog" args={[PRESET.sky.hazeColor, 250, 1300]} />
-      <hemisphereLight args={['#ffd8b0', '#33402a', 0.35]} />
+      <hemisphereLight args={['#eedad8', '#4a4a30', 0.4]} />
       <Sun />
       <Suspense fallback={null}>
-        <Environment files={PRESET.sky.hdri} environmentIntensity={0.9} environmentRotation={[0, SKY.rotationY, 0]} />
+        <Environment files={PRESET.sky.hdri} environmentIntensity={PRESET.sky.environmentIntensity * 0.95} environmentRotation={[0, SKY.rotationY, 0]} />
         <Backdrop />
         <TrackScene track={track} />
         <DriveCar track={track} />

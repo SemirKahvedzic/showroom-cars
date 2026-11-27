@@ -7,8 +7,7 @@ import { getVehicle } from '@/config/vehicles';
 import { getArtPiece } from '@/config/gallery';
 import { isDrivable } from '@/config/drive';
 import { useShowroomStore } from '@/store/useShowroomStore';
-import { isSpeaking, speak, speechSupported, speechUnlocked, stopSpeech, unlockSpeech } from './speech';
-import { mouthPulse, PhotoAvatar } from './PhotoAvatar';
+import { PhotoAvatar } from './PhotoAvatar';
 
 const panel = 'bg-black/45 backdrop-blur-md border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.35)]';
 const TYPE_CPS = 48; // typewriter speed (characters per second)
@@ -17,9 +16,9 @@ type Line = { text: string; topic?: GuideTopic; tip?: boolean };
 
 /**
  * The showroom host, under the logo: greets the visitor, tells them about the
- * square (topics), reacts to what they walk up to (cars, art), reads every line
- * aloud (see ./speech.ts — robust Web Speech wrapper, mutable) and can walk the
- * camera to whatever she is talking about.
+ * square (topics), reacts to what they walk up to (cars, art) and can walk the
+ * camera to whatever the host is talking about. Text only: every line is typed
+ * into the bubble while the portrait animates (no voice).
  */
 export function Guide() {
   const router = useRouter();
@@ -28,34 +27,23 @@ export function Guide() {
   const inspecting = useShowroomStore((s) => !!s.selectedId || !!s.occupiedCarId);
   // phones in landscape have little height: start as the small avatar there
   const [open, setOpen] = useState(() => typeof window === 'undefined' || !(window.matchMedia('(pointer: coarse)').matches && window.innerHeight < 600));
-  const [voice, setVoice] = useState(true);
-  const [unlocked, setUnlocked] = useState(false);
   const [line, setLine] = useState<Line | null>(null);
   const [lineIdx, setLineIdx] = useState(0);
   const [shown, setShown] = useState(0); // typed characters
-  const [speaking, setSpeaking] = useState(false);
   const greeted = useRef(false);
   const lineRef = useRef<Line | null>(null);
-  const voiceRef = useRef(true);
+  /** a tour line is still being typed (a contextual tip must not cut it off) */
+  const typingRef = useRef(false);
   useEffect(() => {
     lineRef.current = line;
-  }, [line]);
+    typingRef.current = !!line && shown < line.text.length;
+  }, [line, shown]);
 
-  /** Speak a line (if the voice is on and the browser allows it). */
-  const voiceLine = useCallback((text: string) => {
-    if (!voiceRef.current || !speechUnlocked()) return;
-    void speak(text, GUIDE, { onStart: () => setSpeaking(true), onEnd: () => setSpeaking(false), onBoundary: mouthPulse });
+  const say = useCallback((l: Line, idx = 0) => {
+    setLine(l);
+    setLineIdx(idx);
+    setShown(0);
   }, []);
-
-  const say = useCallback(
-    (l: Line, idx = 0) => {
-      setLine(l);
-      setLineIdx(idx);
-      setShown(0);
-      voiceLine(l.text);
-    },
-    [voiceLine],
-  );
 
   const startTopic = useCallback(
     (t: GuideTopic, reveal = true) => {
@@ -81,37 +69,8 @@ export function Guide() {
     return () => clearTimeout(id);
   }, [line, shown]);
 
-  // browsers allow speech only after a user gesture: unlock on the first one and read the current line
-  useEffect(() => {
-    if (!speechSupported()) return;
-    const onGesture = () => {
-      if (speechUnlocked()) return;
-      unlockSpeech();
-      setUnlocked(true);
-      const l = lineRef.current;
-      if (l) voiceLine(l.text);
-    };
-    window.addEventListener('pointerdown', onGesture, true);
-    window.addEventListener('keydown', onGesture, true);
-    return () => {
-      window.removeEventListener('pointerdown', onGesture, true);
-      window.removeEventListener('keydown', onGesture, true);
-    };
-  }, [voiceLine]);
-
-  const toggleVoice = () => {
-    const on = !voiceRef.current;
-    voiceRef.current = on;
-    setVoice(on);
-    if (!on) {
-      stopSpeech();
-      setSpeaking(false);
-    } else if (line) voiceLine(line.text);
-  };
-  useEffect(() => () => stopSpeech(), []);
-
   // contextual tips when the visitor walks up to a car or an artwork (store subscription);
-  // they never cut off a tour line that is still being read
+  // they never cut off a tour line that is still being typed
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const unsub = useShowroomStore.subscribe((st, prev) => {
@@ -133,7 +92,7 @@ export function Guide() {
         const s = useShowroomStore.getState();
         if (!s.nearbyCarId && !s.nearbyArtId) return;
         const cur = lineRef.current;
-        if (cur && !cur.tip && isSpeaking()) return; // let the tour line finish
+        if (cur && !cur.tip && typingRef.current) return; // let the tour line finish
         say({ text: tip, tip: true });
       }, 700);
     });
@@ -164,7 +123,8 @@ export function Guide() {
 
   const compact = !open || inspecting;
   const typed = line ? line.text.slice(0, shown) : '';
-  const talking = speaking || (!!line && shown < line.text.length);
+  // the portrait "talks" while the line is being typed
+  const talking = !!line && shown < line.text.length;
   const topic = line?.topic;
   const lastLine = topic ? lineIdx === topic.lines.length - 1 : true;
 
@@ -192,19 +152,6 @@ export function Guide() {
               <PhotoAvatar talking={talking} size="100%" />
             </div>
             <div className="absolute right-0 top-0 flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={toggleVoice}
-                aria-pressed={voice}
-                title={voice ? 'Mute voice' : 'Read aloud'}
-                aria-label={voice ? 'Mute voice' : 'Read aloud'}
-                className="rounded-md p-1.5 text-white/60 hover:bg-white/10 hover:text-white"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M4 9h4l5-4v14l-5-4H4z" />
-                  {voice ? <path d="M17 8.5a5 5 0 010 7M19.5 6a8.5 8.5 0 010 12" /> : <path d="M17 9l5 6M22 9l-5 6" />}
-                </svg>
-              </button>
               <button type="button" onClick={() => setOpen(false)} title="Minimise" aria-label="Minimise host" className="rounded-md p-1.5 text-white/60 hover:bg-white/10 hover:text-white">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
                   <path d="M6 12h12" />
@@ -224,14 +171,6 @@ export function Guide() {
               {typed}
               {line && shown < line.text.length && <span className="ml-0.5 inline-block h-3 w-[2px] translate-y-0.5 animate-pulse bg-white/70" />}
             </p>
-            {voice && speechSupported() && !unlocked && (
-              <p className="mt-1.5 flex items-center gap-1.5 text-[10.5px] text-[var(--accent)]/90">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-                  <path d="M4 9h4l5-4v14l-5-4H4z" />
-                </svg>
-                Click anywhere to hear {GUIDE.name}
-              </p>
-            )}
           </div>
           <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
             {topic?.action && lastLine && (

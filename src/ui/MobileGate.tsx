@@ -14,15 +14,23 @@ const subPortrait = sub(portraitQuery);
 
 type LockableOrientation = ScreenOrientation & { lock?: (o: 'landscape') => Promise<void> };
 
+/**
+ * Some mobile browsers never settle these promises (orientation.lock() in
+ * particular can hang even though the screen did rotate), so never wait longer
+ * than `ms` for them.
+ */
+const settleWithin = <T,>(p: Promise<T> | undefined, ms: number) =>
+  Promise.race([p, new Promise<void>((resolve) => setTimeout(resolve, ms))]);
+
 /** Enters fullscreen and locks landscape where the platform allows it. */
 export async function goImmersive() {
   try {
-    if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+    if (!document.fullscreenElement) await settleWithin(document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }), 1500);
   } catch {
     return false; // needs a user gesture
   }
   try {
-    await (screen.orientation as LockableOrientation | undefined)?.lock?.('landscape');
+    await settleWithin((screen.orientation as LockableOrientation | undefined)?.lock?.('landscape'), 1500);
   } catch {
     /* iOS / desktop: lock unsupported — the rotate overlay still enforces landscape */
   }

@@ -7,7 +7,6 @@ import { getVehicle } from '@/config/vehicles';
 import { touchInput } from '@/drive/input';
 import { CAMERA_LABEL, telemetry, useDriveStore } from '@/store/useDriveStore';
 import { getTrack } from '@/drive/trackInstance';
-import { DriveGuide } from './DriveGuide';
 import { IconBack, IconClose, IconHeadlight, IconHelp, IconReset, LogoMark } from '../icons';
 
 const panel = 'bg-black/45 backdrop-blur-md border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.35)]';
@@ -35,7 +34,7 @@ function HudButton({ label, onClick, children, active, shortcut }: { label: stri
       title={shortcut ? `${label} (${shortcut})` : label}
       aria-label={label}
       aria-pressed={active}
-      className={`flex h-10 shrink-0 items-center gap-2 rounded-lg px-2.5 text-[12px] tracking-wide transition-colors sm:px-3 short:h-8 short:px-2 ${
+      className={`flex h-10 shrink-0 items-center gap-2 rounded-lg px-2.5 text-[12px] tracking-wide transition-colors sm:px-3 short:h-7 short:px-1.5 short:[&_svg]:h-4 short:[&_svg]:w-4 ${
         active ? 'bg-[var(--accent)]/90 text-black' : 'text-white/80 hover:bg-white/10 hover:text-white'
       }`}
     >
@@ -107,18 +106,18 @@ function Telemetry() {
   return (
     <>
       {/* lap timing (top left, under the logo) */}
-      <div className={`absolute left-3 top-[76px] w-[200px] rounded-xl px-4 py-3 md:left-5 md:top-[88px] short:left-2 short:top-[46px] short:w-[150px] short:px-3 short:py-1.5 ${panel}`}>
-        <div className="text-[9px] tracking-[0.3em] text-white/45">LAP {lapCount + 1}</div>
-        <span ref={lap} className="mt-0.5 block text-[22px] font-light tabular-nums tracking-wide short:text-[16px]">
+      <div className={`absolute left-3 top-[76px] w-[200px] rounded-xl px-4 py-3 md:left-5 md:top-[88px] short:left-1.5 short:top-[38px] short:w-[118px] short:rounded-lg short:px-2.5 short:py-1 ${panel}`}>
+        <div className="text-[9px] tracking-[0.3em] text-white/45 short:text-[8px]">LAP {lapCount + 1}</div>
+        <span ref={lap} className="mt-0.5 block text-[22px] font-light tabular-nums tracking-wide short:mt-0 short:text-[14px] short:leading-tight">
           –:––.–––
         </span>
-        <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-white/10 pt-2 text-[11px]">
+        <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-white/10 pt-2 text-[11px] short:mt-1 short:gap-1 short:pt-1 short:text-[9.5px]">
           <div>
-            <dt className="text-[9px] tracking-widest text-white/40">LAST</dt>
+            <dt className="text-[9px] tracking-widest text-white/40 short:text-[7.5px]">LAST</dt>
             <dd className={`tabular-nums ${newBest && lastLap !== null ? 'text-[var(--accent)]' : ''}`}>{formatLap(lastLap)}</dd>
           </div>
           <div>
-            <dt className="text-[9px] tracking-widest text-white/40">BEST</dt>
+            <dt className="text-[9px] tracking-widest text-white/40 short:text-[7.5px]">BEST</dt>
             <dd className="tabular-nums">{formatLap(bestLap)}</dd>
           </div>
         </dl>
@@ -130,30 +129,30 @@ function Telemetry() {
       {/* warning banner */}
       <div
         ref={warn}
-        className="absolute left-1/2 top-[22%] -translate-x-1/2 rounded-full bg-red-600/80 px-5 py-1.5 text-[12px] font-semibold tracking-[0.35em] opacity-0 transition-opacity"
+        className="absolute left-1/2 top-[22%] -translate-x-1/2 rounded-full bg-red-600/80 px-5 py-1.5 text-[12px] font-semibold tracking-[0.35em] opacity-0 short:top-[18%] short:px-3.5 short:py-1 short:text-[10px] transition-opacity"
         aria-live="polite"
       />
 
       {/* speedometer (bottom right) */}
-      <div className={`absolute bottom-4 right-3 w-[230px] rounded-2xl px-5 pb-4 pt-3 md:bottom-6 md:right-6 [@media(pointer:coarse)]:bottom-4 [@media(pointer:coarse)]:left-1/2 [@media(pointer:coarse)]:right-auto [@media(pointer:coarse)]:w-[200px] [@media(pointer:coarse)]:-translate-x-1/2 [@media(pointer:coarse)]:py-2 short:bottom-2 short:w-[168px] short:px-3 short:py-1.5 ${panel}`}>
+      <div className={`absolute bottom-4 right-3 w-[230px] rounded-2xl px-5 pb-4 pt-3 md:bottom-6 md:right-6 [@media(pointer:coarse)]:bottom-4 [@media(pointer:coarse)]:left-1/2 [@media(pointer:coarse)]:right-auto [@media(pointer:coarse)]:w-[200px] [@media(pointer:coarse)]:-translate-x-1/2 [@media(pointer:coarse)]:py-2 short:bottom-1.5! short:w-[132px]! short:rounded-xl short:px-2.5! short:py-1! ${panel}`}>
         <div className="flex items-end justify-between">
           <div>
-            <span ref={speed} className="text-[52px] font-extralight leading-none tabular-nums short:text-[32px]">
+            <span ref={speed} className="text-[52px] font-extralight leading-none tabular-nums short:text-[24px]">
               0
             </span>
-            <span className="ml-1.5 text-[10px] tracking-[0.25em] text-white/50">KM/H</span>
+            <span className="ml-1.5 text-[10px] tracking-[0.25em] text-white/50 short:ml-1 short:text-[8px]">KM/H</span>
           </div>
           <div className="text-right">
-            <div className="text-[9px] tracking-[0.3em] text-white/45">GEAR</div>
-            <span ref={gear} className="text-[34px] font-light leading-none text-[var(--accent)] short:text-[22px]">
+            <div className="text-[9px] tracking-[0.3em] text-white/45 short:text-[7px]">GEAR</div>
+            <span ref={gear} className="text-[34px] font-light leading-none text-[var(--accent)] short:text-[17px]">
               1
             </span>
           </div>
         </div>
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10 short:mt-1 short:h-1">
           <div ref={rev} className="h-full rounded-full" style={{ width: '10%', background: 'var(--accent)' }} />
         </div>
-        <div className="mt-1 flex justify-between text-[9px] tabular-nums text-white/35">
+        <div className="mt-1 flex justify-between text-[9px] tabular-nums text-white/35 short:mt-0.5 short:text-[7.5px]">
           <span>
             RPM
             {assists ? (
@@ -252,11 +251,11 @@ function TouchControls() {
     );
     return (
       <>
-        <button type="button" data-control="brakePedal" aria-label="Brake (hold at a standstill to reverse)" className={`${pedal(!!held.brake)} pointer-events-auto absolute bottom-4 left-4 h-24 w-[76px] md:h-28 md:w-20 short:bottom-2 short:left-2 short:h-[84px] short:w-16`} {...bind('brake')}>
+        <button type="button" data-control="brakePedal" aria-label="Brake (hold at a standstill to reverse)" className={`${pedal(!!held.brake)} pointer-events-auto absolute bottom-4 left-4 h-24 w-[76px] md:h-28 md:w-20 short:bottom-1.5 short:left-1.5 short:h-[72px] short:w-14 short:rounded-2xl`} {...bind('brake')}>
           {ridges}
           BRAKE
         </button>
-        <button type="button" data-control="gasPedal" aria-label="Throttle" className={`${pedal(!!held.throttle)} pointer-events-auto absolute bottom-4 right-4 h-28 w-[76px] md:h-32 md:w-20 short:bottom-2 short:right-2 short:h-[100px] short:w-16`} {...bind('throttle')}>
+        <button type="button" data-control="gasPedal" aria-label="Throttle" className={`${pedal(!!held.throttle)} pointer-events-auto absolute bottom-4 right-4 h-28 w-[76px] md:h-32 md:w-20 short:bottom-1.5 short:right-1.5 short:h-[88px] short:w-14 short:rounded-2xl`} {...bind('throttle')}>
           {ridges}
           GAS
         </button>
@@ -391,17 +390,17 @@ export function DriveHUD() {
   return (
     <div className="pointer-events-none fixed inset-0 z-10 select-none text-white">
       <header className="flex items-start justify-between gap-3 p-3 md:p-5 short:gap-2 short:p-1.5">
-        <div className={`pointer-events-auto flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 sm:px-4 short:px-2 short:py-1.5 ${panel}`}>
+        <div className={`pointer-events-auto flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 sm:px-4 short:rounded-lg short:px-2 short:py-1 ${panel}`}>
           <button type="button" onClick={leave} title="Back to showroom" aria-label="Back to showroom" data-control="leaveDrive" className="flex items-center gap-2 text-white/70 hover:text-white">
-            <IconBack width={16} height={16} />
-            <LogoMark className="text-[var(--accent)]" />
+            <IconBack width={16} height={16} className="short:h-3.5 short:w-3.5" />
+            <LogoMark className="text-[var(--accent)] short:h-4 short:w-auto" />
           </button>
           <div className="hidden leading-tight sm:block short:hidden">
             <div className="text-[12px] font-semibold tracking-[0.3em]">TEST DRIVE</div>
             <div className="text-[9px] tracking-[0.25em] text-white/50">{vehicle.name.toUpperCase()} · {TRACK.name.toUpperCase()}</div>
           </div>
         </div>
-        <nav className={`pointer-events-auto flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl p-1 sm:gap-1 short:p-0.5 ${panel}`} aria-label="Drive controls">
+        <nav className={`pointer-events-auto flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl p-1 sm:gap-1 short:gap-0 short:rounded-lg short:p-0.5 ${panel}`} aria-label="Drive controls">
           <HudButton label={CAMERA_LABEL[camera]} onClick={cycleCamera} shortcut="C">
             <IconCamera />
           </HudButton>
@@ -427,7 +426,6 @@ export function DriveHUD() {
       </header>
 
       <Telemetry />
-      <DriveGuide />
       {isTouch && !paused && !helpOpen && <TouchControls />}
       {helpOpen && <HelpCard onClose={() => setHelpOpen(false)} />}
       {paused && !helpOpen && <PauseMenu onLeave={leave} />}

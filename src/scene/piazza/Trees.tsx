@@ -303,8 +303,12 @@ function palm(P: Parts, x: number, z: number, h: number, r: () => number) {
   }
 }
 
-/** Potted olive: terracotta pot, gnarled split trunk, rounded silvery crown. */
-function olive(P: Parts, x: number, z: number, h: number, r: () => number) {
+/**
+ * Olive: gnarled split trunk and a rounded silvery crown — in a terracotta pot
+ * (the square) or growing straight out of the ground (an olive grove).
+ */
+function olive(P: Parts, x: number, z: number, h: number, r: () => number, potted = true) {
+  if (!potted) return fieldOlive(P, x, z, h, r);
   const pot = new THREE.LatheGeometry(
     [V(0, 0, 0), V(0.42, 0, 0), V(0.5, 0.1, 0), V(0.62, 0.75, 0), V(0.7, 0.85, 0), V(0.7, 0.95, 0), V(0.6, 0.95, 0), V(0.58, 0.85, 0), V(0, 0.85, 0)].map((p) => new THREE.Vector2(p.x, p.y)),
     20,
@@ -324,6 +328,28 @@ function olive(P: Parts, x: number, z: number, h: number, r: () => number) {
     const dir = V(r() - 0.5, (r() - 0.35) * 0.8, r() - 0.5).normalize();
     const p = cc.clone().addScaledVector(dir, R * (0.55 + r() * 0.45));
     const s = 0.9 + r() * 0.5;
+    const g = card(s, s, FOLIAGE_TILES.olive, 0.7 + 0.3 * Math.max(0, dir.y), 0.5);
+    g.lookAt(dir);
+    g.translate(p.x, p.y, p.z);
+    P.leaves.push(g);
+  }
+}
+
+/** Olive in a grove: thick twisted trunk from the ground, wide crown (crown size follows h). */
+function fieldOlive(P: Parts, x: number, z: number, h: number, r: () => number) {
+  const fork = V(x + (r() - 0.5) * 0.5, h * 0.36, z + (r() - 0.5) * 0.5);
+  P.bark.push(taperedTube(new THREE.CatmullRomCurve3([V(x, -0.1, z), V(x + (r() - 0.5) * 0.4, h * 0.18, z + (r() - 0.5) * 0.4), fork]), 0.26, 0.17, 8, 8, 0.6));
+  const R = h * 0.36;
+  const cc = V(fork.x, h - R * 0.9, fork.z);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + r();
+    const end = V(cc.x + Math.cos(a) * R * 0.6, cc.y + (r() - 0.3) * R * 0.4, cc.z + Math.sin(a) * R * 0.6);
+    P.bark.push(taperedTube(new THREE.CatmullRomCurve3([fork, fork.clone().lerp(end, 0.5).add(V(0, 0.3, 0)), end]), 0.1, 0.04, 6, 5, 0.6));
+  }
+  for (let i = 0; i < 70; i++) {
+    const dir = V(r() - 0.5, (r() - 0.3) * 0.7, r() - 0.5).normalize();
+    const p = cc.clone().addScaledVector(dir, R * (0.5 + r() * 0.5));
+    const s = (0.9 + r() * 0.6) * (R / 1.4);
     const g = card(s, s, FOLIAGE_TILES.olive, 0.7 + 0.3 * Math.max(0, dir.y), 0.5);
     g.lookAt(dir);
     g.translate(p.x, p.y, p.z);
@@ -352,8 +378,11 @@ function addSway(m: THREE.Material, uniforms: { uTime: { value: number }; uGust:
   m.customProgramCacheKey = () => 'tree-sway';
 }
 
-/** Trees (default: the square's): stone pines, cypresses, palms and potted olives (merged per material). */
-export function Trees({ trees = TREES }: { trees?: [number, number, TreeKind, number][] }) {
+/**
+ * Trees (default: the square's): stone pines, cypresses, palms and olives (merged per material).
+ * `beds={false}`: no curbed beds or pots — the trees grow straight out of the ground (countryside).
+ */
+export function Trees({ trees = TREES, beds = true }: { trees?: [number, number, TreeKind, number][]; beds?: boolean }) {
   const bark = useTexture(BARK_TEXTURES);
   const soilTex = useTexture(SOIL_TEXTURES);
   const plaster = useTexture(PLASTER_TEXTURES);
@@ -364,10 +393,16 @@ export function Trees({ trees = TREES }: { trees?: [number, number, TreeKind, nu
     }
     bark.map.colorSpace = THREE.SRGBColorSpace;
     const P: Parts = { bark: [], palmTrunk: [], leaves: [], core: [], pot: [] };
-    trees.forEach(([x, z, kind, h], i) => BUILDERS[kind](P, x, z, h, rng(311 + i * 97)));
+    trees.forEach(([x, z, kind, h], i) => (kind === 'olive' ? olive(P, x, z, h, rng(311 + i * 97), beds) : BUILDERS[kind](P, x, z, h, rng(311 + i * 97))));
     const B: Beds = { curb: [], soil: [], grass: [] };
-    trees.forEach(([x, z, kind], i) => bed(B, x, z, kind, rng(907 + i * 31)));
+    if (beds) trees.forEach(([x, z, kind], i) => bed(B, x, z, kind, rng(907 + i * 31)));
     const merge = (list: THREE.BufferGeometry[]) => {
+      // nothing of this kind (e.g. no palms, or no beds in the countryside): an empty mesh with the attributes the code below touches
+      if (!list.length) {
+        const empty = new THREE.BufferGeometry();
+        for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) empty.setAttribute(name, new THREE.BufferAttribute(new Float32Array(0), size));
+        return empty;
+      }
       const g = mergeGeometries(list.map((x) => (x.index ? x.toNonIndexed() : x)));
       list.forEach((x) => x.dispose());
       return g;
@@ -420,7 +455,7 @@ export function Trees({ trees = TREES }: { trees?: [number, number, TreeKind, nu
       },
       leavesDepth,
     };
-  }, [bark, soilTex, plaster, trees]);
+  }, [bark, soilTex, plaster, trees, beds]);
   useEffect(
     () => () => {
       Object.values(res.geos).forEach((g) => g.dispose());

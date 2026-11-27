@@ -1,12 +1,12 @@
 'use client';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { activeVehicles, getVehicle } from '@/config/vehicles';
 import { VENUES } from '@/config/venues';
 import { QUALITY, type QualitySetting } from '@/config/quality';
 import { isDrivable } from '@/config/drive';
 import { getArtPiece } from '@/config/gallery';
-import { selectFocusCar, selectTier, useShowroomStore } from '@/store/useShowroomStore';
+import { selectFocusCar, selectTier, useShowroomStore, type WalkDesktop, type WalkTouch } from '@/store/useShowroomStore';
 import { TouchJoystick } from './TouchJoystick';
 import { Viewer3D } from './Viewer3D';
 import { Guide } from './Guide';
@@ -71,6 +71,108 @@ function IconButton({
   );
 }
 
+const coarseQuery = () => window.matchMedia('(pointer: coarse)');
+const subCoarse = (cb: () => void) => {
+  const mq = coarseQuery();
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+};
+/** touch-first device (phone / iPad) */
+const useIsTouch = () => useSyncExternalStore(subCoarse, () => coarseQuery().matches, () => false);
+
+const IconFootsteps = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M7.5 3.5c1.7 0 2.6 1.9 2.6 4.3 0 1.9-.8 3.2-2.6 3.2S4.9 9.7 4.9 7.8c0-2.4.9-4.3 2.6-4.3zM5.4 13.6h4.3l-.4 2.6a1.8 1.8 0 01-3.5 0z" />
+    <path d="M16.5 8.5c1.7 0 2.6 1.9 2.6 4.3 0 1.9-.8 3.2-2.6 3.2s-2.6-1.3-2.6-3.2c0-2.4.9-4.3 2.6-4.3zM14.4 18.6h4.3l-.4 2.6a1.8 1.8 0 01-3.5 0z" />
+  </svg>
+);
+
+const DESKTOP_WALK: { id: WalkDesktop; label: string; text: string }[] = [
+  { id: 'keys', label: 'WASD keys', text: 'Walk with W A S D / arrows · click empty space for mouse-look' },
+  { id: 'point', label: 'Point & click', text: 'Click the ground to walk there · drag to look' },
+];
+const TOUCH_WALK: { id: WalkTouch; label: string; text: string }[] = [
+  { id: 'joystick', label: 'Joystick', text: 'Walk with the on-screen stick · swipe to look' },
+  { id: 'point', label: 'Tap to walk', text: 'Tap the ground to walk there · swipe to look' },
+];
+
+function WalkOptions<T extends string>({
+  title,
+  options,
+  value,
+  onChange,
+}: {
+  title: string;
+  options: { id: T; label: string; text: string }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={title} className="min-w-0">
+      <div className="mb-2 text-[10px] tracking-[0.3em] text-white/50 short:mb-1">{title}</div>
+      <div className="grid grid-cols-2 gap-1.5">
+        {options.map((o) => {
+          const on = o.id === value;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onChange(o.id)}
+              className={`rounded-lg border px-2.5 py-2 text-left transition-colors short:py-1.5 ${
+                on ? 'border-[var(--accent)] bg-[var(--accent)]/15' : 'border-white/12 hover:border-white/30 hover:bg-white/5'
+              }`}
+            >
+              <span className={`block text-[12px] font-semibold tracking-wide short:text-[11px] ${on ? 'text-[var(--accent)]' : 'text-white/90'}`}>{o.label}</span>
+              <span className="mt-0.5 block text-[10.5px] leading-snug text-white/55 short:text-[9.5px]">{o.text}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Walking style menu (top right): one choice for desktops, one for touch devices. */
+function WalkMenu({ onClose }: { onClose: () => void }) {
+  const isTouch = useIsTouch();
+  const walkDesktop = useShowroomStore((s) => s.walkDesktop);
+  const walkTouch = useShowroomStore((s) => s.walkTouch);
+  const { setWalkDesktop, setWalkTouch } = useShowroomStore.getState();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <>
+      <div className="pointer-events-auto absolute inset-0" onClick={onClose} aria-hidden />
+      <div
+        role="dialog"
+        aria-label="Walking"
+        data-panel="walk"
+        className={`pointer-events-auto absolute right-3 top-[64px] max-h-[calc(100dvh-80px)] w-[min(360px,calc(100vw-24px))] overflow-y-auto rounded-xl p-4 md:right-5 md:top-[76px] short:right-1.5 short:top-[40px] short:max-h-[calc(100dvh-48px)] short:w-[min(420px,calc(100vw-12px))] short:p-3 ${panel} animate-[artIn_.2s_ease-out]`}
+      >
+        <div className="mb-3 flex items-center justify-between short:mb-2">
+          <h2 className="text-[12px] tracking-[0.35em] text-white/80">WALKING</h2>
+          <button type="button" onClick={onClose} aria-label="Close walking menu" className="rounded-md p-1 text-white/60 hover:bg-white/10 hover:text-white">
+            <IconClose />
+          </button>
+        </div>
+        {/* only the choices that fit this device */}
+        {isTouch ? (
+          <WalkOptions title="PHONE & TABLET" options={TOUCH_WALK} value={walkTouch} onChange={setWalkTouch} />
+        ) : (
+          <WalkOptions title="DESKTOP" options={DESKTOP_WALK} value={walkDesktop} onChange={setWalkDesktop} />
+        )}
+      </div>
+    </>
+  );
+}
+
 const QUALITY_CYCLE: QualitySetting[] = ['auto', 'high', 'balanced', 'performance'];
 function cycleQuality() {
   const st = useShowroomStore.getState();
@@ -90,6 +192,16 @@ export function HUD() {
   const { inspectVehicle, exploreMode, resetCamera, setHelpOpen } = useShowroomStore.getState();
   const qualityLabel = quality === 'auto' ? `Auto · ${QUALITY[tier].label}` : QUALITY[tier].label;
   const { isFs, toggle: toggleFs } = useFullscreen();
+  const [walkOpen, setWalkOpen] = useState(false);
+  const closeWalk = useCallback(() => setWalkOpen(false), []);
+  const isTouch = useIsTouch();
+  const pointWalk = useShowroomStore((s) => (isTouch ? s.walkTouch === 'point' : s.walkDesktop === 'point'));
+  // the remembered walking style (browser storage is only readable after mount)
+  useEffect(() => useShowroomStore.getState().loadWalk(), []);
+  // the menu needs the mouse: release mouse-look
+  useEffect(() => {
+    if (walkOpen && document.pointerLockElement) document.exitPointerLock();
+  }, [walkOpen]);
   const router = useRouter();
   // the active venue (the scene is mounted per venue; switching navigates to its page)
   const venue = useShowroomStore((s) => s.venue);
@@ -179,6 +291,9 @@ export function HUD() {
             active={!!selectedId}
           >
             <IconOrbit />
+          </IconButton>
+          <IconButton label="Walking" onClick={() => setWalkOpen((o) => !o)} active={walkOpen}>
+            <IconFootsteps />
           </IconButton>
           <div className="mx-1 h-6 w-px bg-white/10" />
           <IconButton label="Reset" onClick={resetCamera} shortcut="R">
@@ -329,8 +444,13 @@ export function HUD() {
               `Click to inspect ${hovered.name}`
             ) : (
               <>
-                <span className="hidden [@media(pointer:fine)]:inline">WASD to walk · Drag to look · Click empty space for mouse-look · Click a car to inspect</span>
-                <span className="[@media(pointer:fine)]:hidden">Drag to look · Joystick to walk · Tap a car to inspect</span>
+                {isTouch
+                  ? pointWalk
+                    ? 'Tap the ground to walk · Swipe to look · Tap a car to inspect'
+                    : 'Drag to look · Joystick to walk · Tap a car to inspect'
+                  : pointWalk
+                    ? 'Click the ground to walk · Drag to look · Click a car to inspect'
+                    : 'WASD to walk · Drag to look · Click empty space for mouse-look · Click a car to inspect'}
               </>
             )}
           </div>
@@ -406,6 +526,7 @@ export function HUD() {
       <Guide />
       <Viewer3D />
       <TouchJoystick />
+      {walkOpen && <WalkMenu onClose={closeWalk} />}
       {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
     </div>
   );
@@ -413,7 +534,9 @@ export function HUD() {
 
 function HelpPanel({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = [
-    ['W A S D / Arrows', 'Walk'],
+    ['W A S D / Arrows', 'Walk (WASD keys walking)'],
+    ['Click / tap the ground', 'Walk there (Point & click / Tap to walk)'],
+    ['Walking button', 'Choose how you walk'],
     ['Shift', 'Walk faster'],
     ['Drag', 'Look around'],
     ['Click empty space', 'Mouse-look (pointer lock) · Esc to release'],

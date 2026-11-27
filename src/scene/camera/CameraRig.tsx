@@ -10,7 +10,8 @@ import { activeVenue } from '@/config/venues';
 import { useShowroomStore } from '@/store/useShowroomStore';
 import { pickVehicle, vehicleRegistry } from '../vehicles/registry';
 import { buildColliders, resolveCollisions } from './collision';
-import { virtualInput } from './virtualInput';
+import { virtualInput, walkPoint } from './virtualInput';
+import { isTouchDevice } from '@/config/device';
 import { findNearbyCar } from './proximity';
 import { activeArt, ART_PROXIMITY } from '@/config/gallery';
 import { STAGE, STAGE_BOX } from '@/config/piazza';
@@ -31,6 +32,12 @@ CameraControls.install({
 
 const WALK_SPEED = 2.4;
 const RUN_SPEED = 5.5;
+/** point-and-click / tap-to-walk: travel speed, farthest reachable click, arrival radius */
+const POINT_SPEED = 3.4;
+const POINT_MAX_DIST = 40;
+const POINT_ARRIVE = 0.12;
+/** how fast the view turns toward where the visitor is walking (rad/s) */
+const POINT_TURN = 2.4;
 const LOOK_LOCKED = 0.0022;
 const LOOK_DRAG = 0.0036;
 const PITCH_LIMIT = 1.45;
@@ -69,6 +76,12 @@ const CIRCLE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="7" fill="none" stroke="rgba(0,0,0,0.55)" stroke-width="3.5"/><circle cx="12" cy="12" r="7" fill="none" stroke="white" stroke-width="1.6"/></svg>',
 )}") 12 12, auto`;
 
+
+/** Whether a pointer of this type walks by clicking / tapping the ground (per the walk menu). */
+function pointWalkFor(pointerType: string) {
+  const st = useShowroomStore.getState();
+  return pointerType === 'mouse' ? st.walkDesktop === 'point' : st.walkTouch === 'point';
+}
 
 type Spot = { id: string; x: number; z: number };
 const targetsByVenue = new Map<string, { art: Spot[]; cars: Spot[] }>();
@@ -157,6 +170,8 @@ export function CameraRig() {
   const look = useRef(poseFromLookAt(START_VIEW.position, START_VIEW.target));
   const savedExplore = useRef<ExplorePose | null>(null);
   const flight = useRef<Flight | null>(null);
+  /** point-walk progress, to notice when an obstacle blocks the way */
+  const pointProgress = useRef({ dist: Infinity, stuckFor: 0 });
 
   // ---------- setup ----------
   useEffect(() => {
@@ -195,6 +210,8 @@ export function CameraRig() {
     opts: { duration?: number; arc?: boolean; fromTarget?: THREE.Vector3 } = {},
   ) => {
     controls.enabled = false;
+    walkPoint.target = null;
+    walkPoint.hover = null;
     useShowroomStore.getState().setMode('transition');
     const fromPos = camera.position.clone();
     const fromDir = camera.getWorldDirection(new THREE.Vector3());
@@ -419,6 +436,20 @@ export function CameraRig() {
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       return ndc;
     };
+    // where a ray through the pointer meets the ground (y = 0), pushed out of obstacles
+    const raycaster = new THREE.Raycaster();
+    const groundHit = (e: PointerEvent) => {
+      raycaster.setFromCamera(toNdc(e), camera);
+      const { origin, direction } = raycaster.ray;
+      if (direction.y > -0.02) return null; // at or above the horizon
+      const t = -origin.y / direction.y;
+      if (t > POINT_MAX_DIST) return null;
+      const p = { x: origin.x + direction.x * t, z: origin.z + direction.z * t };
+      return resolveCollisions(p, PLAYER_RADIUS, colliders);
+    };
+    const onPointerLeave = () => {
+      walkPoint.hover = null;
+    };
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 };
@@ -468,6 +499,8 @@ export function CameraRig() {
       if (!down && st.mode !== 'transition') {
         const id = locked ? pickVehicle(camera) : pickVehicle(camera, toNdc(e));
         if (id !== st.hoveredId) st.setHovered(id);
+        // point-and-click: preview where a click would take the visitor
+        walkPoint.hover = !locked && !id && st.mode === 'explore' && e.pointerType === 'mouse' && pointWalkFor('mouse') ? groundHit(e) : null;
         dom.style.cursor = locked ? 'none' : id ? 'pointer' : st.mode === 'inspect' ? 'grab' : CIRCLE_CURSOR;
       }
     };
@@ -488,6 +521,13 @@ export function CameraRig() {
       const id = locked ? pickVehicle(camera) : pickVehicle(camera, toNdc(e));
       if (id) {
         if (id !== st.selectedId || st.mode !== 'inspect') st.inspectVehicle(id);
+      } else if (st.mode === 'explore' && !locked && pointWalkFor(e.pointerType)) {
+        // click / tap on the ground → walk there
+        const hit = groundHit(e);
+        if (hit) {
+          walkPoint.target = hit;
+          walkPoint.hover = null; // the preview comes back on the next mouse move
+        }
       } else if (st.mode === 'explore' && !locked && e.pointerType === 'mouse') {
         // click on empty space → immersive mouse-look
         const req = dom.requestPointerLock() as unknown as Promise<void> | undefined;
@@ -517,6 +557,7 @@ export function CameraRig() {
       down = null;
     };
     dom.addEventListener('pointercancel', onPointerCancel);
+    dom.addEventListener('pointerleave', onPointerLeave);
     document.addEventListener('pointerlockchange', onLockChange);
     dom.style.touchAction = 'none';
     dom.style.cursor = CIRCLE_CURSOR;
@@ -528,10 +569,13 @@ export function CameraRig() {
       dom.removeEventListener('pointermove', onPointerMove);
       dom.removeEventListener('pointerup', onPointerUp);
       dom.removeEventListener('pointercancel', onPointerCancel);
+      dom.removeEventListener('pointerleave', onPointerLeave);
+      walkPoint.hover = null;
+      walkPoint.target = null;
       document.removeEventListener('pointerlockchange', onLockChange);
       dom.removeEventListener('wheel', onWheel);
     };
-  }, [dom, camera]);
+  }, [dom, camera, colliders]);
 
   // ---------- per-frame ----------
   const tmp = useMemo(
@@ -584,16 +628,47 @@ export function CameraRig() {
     tmp.fwd.set(-Math.sin(L.yaw), 0, -Math.cos(L.yaw));
     tmp.right.set(Math.cos(L.yaw), 0, -Math.sin(L.yaw));
     tmp.wish.set(0, 0, 0);
-    if (k.has('KeyW') || k.has('ArrowUp')) tmp.wish.add(tmp.fwd);
-    if (k.has('KeyS') || k.has('ArrowDown')) tmp.wish.sub(tmp.fwd);
-    if (k.has('KeyD') || k.has('ArrowRight')) tmp.wish.add(tmp.right);
-    if (k.has('KeyA') || k.has('ArrowLeft')) tmp.wish.sub(tmp.right);
-    const run = k.has('ShiftLeft') || k.has('ShiftRight');
+    // the keyboard walks only when the chosen walking style uses it (not with point-and-click / tap-to-walk)
+    const ws = useShowroomStore.getState();
+    const keysWalk = isTouchDevice() ? ws.walkTouch === 'joystick' : ws.walkDesktop === 'keys';
+    if (keysWalk) {
+      if (k.has('KeyW') || k.has('ArrowUp')) tmp.wish.add(tmp.fwd);
+      if (k.has('KeyS') || k.has('ArrowDown')) tmp.wish.sub(tmp.fwd);
+      if (k.has('KeyD') || k.has('ArrowRight')) tmp.wish.add(tmp.right);
+      if (k.has('KeyA') || k.has('ArrowLeft')) tmp.wish.sub(tmp.right);
+    }
+    const run = keysWalk && (k.has('ShiftLeft') || k.has('ShiftRight'));
     if (tmp.wish.lengthSq() > 0) tmp.wish.normalize().multiplyScalar(run ? RUN_SPEED : WALK_SPEED);
     // analog touch joystick (magnitude → speed, full deflection = brisk walk)
     if (virtualInput.x || virtualInput.y) {
       tmp.wish.addScaledVector(tmp.fwd, virtualInput.y * WALK_SPEED * 1.3).addScaledVector(tmp.right, virtualInput.x * WALK_SPEED * 1.3);
     }
+    // point-and-click / tap-to-walk: head for the clicked spot (keys or the joystick take over)
+    const goal = walkPoint.target;
+    if (goal && tmp.wish.lengthSq() > 0) walkPoint.target = null;
+    else if (goal) {
+      const gx = goal.x - L.position.x;
+      const gz = goal.z - L.position.z;
+      const dist = Math.hypot(gx, gz);
+      // arrived, or blocked (an obstacle keeps the walker from getting closer)
+      const stuck = pointProgress.current.dist - dist < 0.002 * dt * 60;
+      pointProgress.current.stuckFor = stuck ? pointProgress.current.stuckFor + dt : 0;
+      pointProgress.current.dist = dist;
+      if (dist < POINT_ARRIVE || pointProgress.current.stuckFor > 0.6) {
+        walkPoint.target = null;
+        pointProgress.current = { dist: Infinity, stuckFor: 0 };
+      } else {
+        // ease in over the last metre
+        const speed = POINT_SPEED * Math.min(1, dist / 1.0 + 0.25);
+        tmp.wish.set(gx / dist, 0, gz / dist).multiplyScalar(speed);
+        // turn the view gently toward the way we're going
+        if (dist > 0.6) {
+          const want = Math.atan2(-gx, -gz);
+          const diff = Math.atan2(Math.sin(want - L.yaw), Math.cos(want - L.yaw));
+          L.yaw += THREE.MathUtils.clamp(diff, -POINT_TURN * dt, POINT_TURN * dt) * Math.min(1, Math.abs(diff) * 2);
+        }
+      }
+    } else pointProgress.current = { dist: Infinity, stuckFor: 0 };
     velocity.current.lerp(tmp.wish, 1 - Math.exp(-dt * 9));
 
     tmp.p.x = L.position.x + velocity.current.x * dt;

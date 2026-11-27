@@ -15,6 +15,98 @@ import { CarPartRegistry } from '../vehicles/interaction/CarPartRegistry';
 import { SteeringController } from '../vehicles/interaction/SteeringController';
 import { setLamp } from '../vehicles/interaction/LightingController';
 import { SkidMarks } from './SkidMarks';
+import { Particles } from './Particles';
+import { SpeedLines } from './SpeedLines';
+import { selectTier, useShowroomStore } from '@/store/useShowroomStore';
+
+const WHEELS = ['fl', 'fr', 'rl', 'rr'] as const;
+type WheelId = (typeof WHEELS)[number];
+const SMOKE = new THREE.Color('#d9d6d1');
+const DUST = new THREE.Color('#cdb994');
+const TURF = [new THREE.Color('#4d6a28'), new THREE.Color('#5d7a30'), new THREE.Color('#6b5233')];
+const tint = new THREE.Color();
+
+/**
+ * Largest wheel turn shown per frame (rad). A five-spoke rim repeats every
+ * 2π/5 ≈ 1.26 rad; turning more than half of that between two frames makes the
+ * eye read it as standing still or spinning backwards (the "wagon-wheel"
+ * effect). Capping the shown step keeps the spin readable forwards and in
+ * reverse, and the blur disc takes over at speed.
+ */
+const MAX_WHEEL_STEP = 0.42;
+
+/** Radial motion-blur look of a spinning rim: blurred spokes, bright lip, dark hub (alpha outside). */
+function rimBlurTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grad.addColorStop(0, 'rgba(40,40,42,0.95)');
+  grad.addColorStop(0.2, 'rgba(70,70,74,0.9)');
+  grad.addColorStop(0.28, 'rgba(150,150,155,0.75)');
+  grad.addColorStop(0.55, 'rgba(120,120,126,0.6)');
+  grad.addColorStop(0.82, 'rgba(165,165,170,0.7)');
+  grad.addColorStop(0.9, 'rgba(215,215,220,0.85)');
+  grad.addColorStop(0.97, 'rgba(90,90,95,0.6)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  // faint concentric streaks: the spokes smeared into rings
+  for (let r = 34; r < 108; r += 3) {
+    g.strokeStyle = 'rgba(255,255,255,' + (0.04 + Math.random() * 0.06).toFixed(3) + ')';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.arc(128, 128, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * A blur disc on the outer face of each wheel (child of the steering pivot: it
+ * steers with the wheel but does not spin). Sized from the wheel's own bounds.
+ */
+function addRimBlur(registry: CarPartRegistry) {
+  const tex = rimBlurTexture();
+  const mats = {
+    front: new THREE.MeshStandardMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, metalness: 0.6, roughness: 0.35 }),
+    rear: new THREE.MeshStandardMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, metalness: 0.6, roughness: 0.35 }),
+  };
+  const geos: THREE.BufferGeometry[] = [];
+  for (const w of registry.wheels) {
+    w.steerPivot.updateMatrixWorld(true);
+    const inv = w.steerPivot.matrixWorld.clone().invert();
+    const box = new THREE.Box3();
+    w.node.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.computeBoundingBox();
+      box.union(m.geometry.boundingBox!.clone().applyMatrix4(inv.clone().multiply(m.matrixWorld)));
+    });
+    if (box.isEmpty()) continue;
+    const side = Math.sign(w.center.x) || 1;
+    const radius = ((box.max.y - box.min.y) / 2) * 0.76;
+    const geo = new THREE.CircleGeometry(radius, 40).rotateY((side * Math.PI) / 2);
+    geos.push(geo);
+    const disc = new THREE.Mesh(geo, w.id[0] === 'f' ? mats.front : mats.rear);
+    const mid = box.getCenter(new THREE.Vector3());
+    disc.position.set((side > 0 ? box.max.x : box.min.x) + side * 0.004, mid.y, mid.z);
+    disc.renderOrder = 2;
+    disc.name = w.id + '__blur';
+    w.steerPivot.add(disc);
+  }
+  return {
+    mats,
+    dispose: () => {
+      tex.dispose();
+      mats.front.dispose();
+      mats.rear.dispose();
+      geos.forEach((g) => g.dispose());
+    },
+  };
+}
 
 const CAMERA_FOV: Record<DriveCamera, number> = { chase: 58, far: 52, cockpit: 68, hood: 64 };
 /** barrier restitution and scrape friction */
@@ -72,7 +164,11 @@ function useCarRig() {
     const eye = body.worldToLocal(prepared.root.localToWorld(new THREE.Vector3(...def.interior.eye)));
     const hood = new THREE.Vector3(0, 1.02, frontZ - cgZ + 0.15);
 
+    const rimBlur = addRimBlur(registry);
     const skids = new SkidMarks();
+    // tyre smoke, dust and turf; fewer particles on the lightest quality tier
+    const particles = new Particles(selectTier(useShowroomStore.getState()) === 'performance' ? 320 : 720);
+    const speedLines = new SpeedLines();
     return {
       prepared,
       body,
@@ -85,14 +181,20 @@ function useCarRig() {
       eye,
       hood,
       skids,
+      rimBlur,
+      particles,
+      speedLines,
       forwardZ: def.forwardZ,
     };
   }, [gltf, config]);
 
   useEffect(
     () => () => {
+      rig.rimBlur.dispose();
       rig.registry.dispose();
       rig.skids.dispose();
+      rig.particles.dispose();
+      rig.speedLines.dispose();
       disposePreparedVehicle(rig.prepared);
     },
     [rig],
@@ -126,6 +228,16 @@ export function DriveCar({ track }: { track: Track }) {
     shake: 0,
     tail: 0,
     head: 0,
+    /** wheel angles as shown (front / rear axle) and the simulated angles last frame */
+    shownF: 0,
+    shownR: 0,
+    lastF: 0,
+    lastR: 0,
+    /** fractional particles owed per wheel (frame-rate independent emission) */
+    smokeAcc: { fl: 0, fr: 0, rl: 0, rr: 0 } as Record<WheelId, number>,
+    dustAcc: { fl: 0, fr: 0, rl: 0, rr: 0 } as Record<WheelId, number>,
+    turfAcc: { fl: 0, fr: 0, rl: 0, rr: 0 } as Record<WheelId, number>,
+    wheelHit: {} as TrackHit,
   });
 
   const placeOnTrack = useMemo(
@@ -143,6 +255,8 @@ export function DriveCar({ track }: { track: Track }) {
       s.sectors = 0;
       s.camInit = false;
       if (grid) rig.skids.clear();
+      rig.particles.clear();
+      rig.speedLines.reset();
     },
     [track, sim, rig],
   );
@@ -246,10 +360,22 @@ export function DriveCar({ track }: { track: Track }) {
     tilt.rotation.set(s.pitch, 0, s.roll);
 
     rig.steering.setAngle(sim.steerAngle);
+    // wheels: follow the simulated spin (forwards and in reverse), at most MAX_WHEEL_STEP per frame
+    const dF = sim.wheelRotFront - s.lastF;
+    const dR = sim.wheelRotRear - s.lastR;
+    s.lastF = sim.wheelRotFront;
+    s.lastR = sim.wheelRotRear;
+    s.shownF += THREE.MathUtils.clamp(dF, -MAX_WHEEL_STEP, MAX_WHEEL_STEP);
+    s.shownR += THREE.MathUtils.clamp(dR, -MAX_WHEEL_STEP, MAX_WHEEL_STEP);
     for (const w of rig.registry.wheels) {
-      const rot = w.id === 'rl' || w.id === 'rr' ? sim.wheelRotRear : sim.wheelRotFront;
+      const rot = w.id === 'rl' || w.id === 'rr' ? s.shownR : s.shownF;
       w.spinPivot.quaternion.setFromAxisAngle(tmp.X, rig.forwardZ * rot);
     }
+    // rim blur fades in with the wheel's angular speed (rad/s)
+    const wF = dt > 0 ? Math.abs(dF) / dt : 0;
+    const wR = dt > 0 ? Math.abs(dR) / dt : 0;
+    rig.rimBlur.mats.front.opacity = THREE.MathUtils.smoothstep(wF, 18, 55) * 0.9;
+    rig.rimBlur.mats.rear.opacity = THREE.MathUtils.smoothstep(wR, 18, 55) * 0.9;
     // lamps: headlights toggle, brake lights (dim running light with headlights on)
     const kl = 1 - Math.exp(-dt * 14);
     s.head += ((ds.headlights ? 1 : 0) - s.head) * kl;
@@ -257,17 +383,22 @@ export function DriveCar({ track }: { track: Track }) {
     setLamp(rig.registry.lamps.get('head'), s.head);
     setLamp(rig.registry.lamps.get('tail'), s.tail);
 
-    // ---------- skid marks ----------
+    // ---------- skid marks, tyre smoke, dust ----------
     body.updateMatrixWorld(true);
     if (!paused) {
-      for (const id of ['fl', 'fr', 'rl', 'rr'] as const) {
+      const wv = sim.worldVelocity();
+      for (const id of WHEELS) {
         const rear = id[0] === 'r';
-        const strength = (rear ? sim.slideRear : sim.slideFront) * (sim.surface === 'grass' ? 0 : 1);
+        const slide = rear ? sim.slideRear : sim.slideFront;
         tmp.v.copy(rig.wheelPos[id]).setY(0);
         body.localToWorld(tmp.v);
-        rig.skids.add(id, tmp.v.x, tmp.v.z, sim.speed > 1.5 ? strength : 0);
+        // the surface under this wheel (one wheel can be on the grass while the others are not)
+        const surf = track.surface(track.query(tmp.v.x, tmp.v.z, s.hint, s.wheelHit));
+        rig.skids.add(id, tmp.v.x, tmp.v.z, sim.speed > 1.5 && surf !== 'grass' ? slide : 0);
+        emitWheel(id, tmp.v.x, tmp.v.z, surf === 'grass', slide, wv, dt);
       }
     }
+    rig.particles.update(paused ? 0 : dt);
 
     // ---------- telemetry + sound ----------
     const speed = sim.speed;
@@ -285,9 +416,99 @@ export function DriveCar({ track }: { track: Track }) {
     telemetry.heading = sim.heading;
     if (!paused) audio.update(sim.rpm, sim.gear < 0 ? inp.brake : inp.throttle, Math.max(sim.slideRear, sim.slideFront * 0.8), speed);
 
-    // ---------- camera ----------
+    // ---------- camera + wind streaks ----------
     updateCamera(dt, ds.camera, speed);
+    const wv2 = sim.worldVelocity();
+    rig.speedLines.update(sim.x, sim.z, paused ? 0 : wv2.x, paused ? 0 : wv2.z, camera);
   });
+
+  /**
+   * Particles from one wheel: white tyre smoke while it slides or spins on the
+   * asphalt (drift, handbrake, burnout, locked brakes), and a cloud of dust plus
+   * flying chips of turf while it runs on the grass.
+   */
+  function emitWheel(id: WheelId, x: number, z: number, onGrass: boolean, slide: number, wv: { x: number; z: number }, dt: number) {
+    const s = st.current;
+    const P = rig.particles;
+    const speed = sim.speed;
+    const rnd = Math.random;
+    if (!onGrass) {
+      s.dustAcc[id] = s.turfAcc[id] = 0;
+      const k = THREE.MathUtils.smoothstep(slide, 0.28, 0.9);
+      if (k <= 0) return;
+      s.smokeAcc[id] += 38 * k * dt;
+      while (s.smokeAcc[id] >= 1) {
+        s.smokeAcc[id] -= 1;
+        const g = 0.92 + rnd() * 0.08;
+        P.emit({
+          x: x + (rnd() - 0.5) * 0.3,
+          y: 0.3,
+          z: z + (rnd() - 0.5) * 0.3,
+          vx: wv.x * 0.25 + (rnd() - 0.5) * 1.2,
+          vy: 0.45 + rnd() * 0.5,
+          vz: wv.z * 0.25 + (rnd() - 0.5) * 1.2,
+          life: 1.5 + rnd() * 1.3,
+          size0: 0.45,
+          size1: 2.4 + rnd() * 1.6,
+          alpha: 0.12 + 0.3 * k,
+          color: tint.copy(SMOKE).multiplyScalar(g),
+          gravity: 0.25,
+          drag: 1.4,
+          hard: 0,
+        });
+      }
+      return;
+    }
+    s.smokeAcc[id] = 0;
+    if (speed < 2) return;
+    const rear = id[0] === 'r';
+    // dust cloud, mostly from the driven rear wheels
+    s.dustAcc[id] += Math.min(34, 6 + speed * 1.3) * (rear ? 1 : 0.5) * dt;
+    while (s.dustAcc[id] >= 1) {
+      s.dustAcc[id] -= 1;
+      P.emit({
+        x: x + (rnd() - 0.5) * 0.4,
+        y: 0.25,
+        z: z + (rnd() - 0.5) * 0.4,
+        vx: wv.x * 0.12 + (rnd() - 0.5) * 1.5,
+        vy: 0.8 + rnd() * 1.0,
+        vz: wv.z * 0.12 + (rnd() - 0.5) * 1.5,
+        life: 1.2 + rnd() * 1.1,
+        size0: 0.8,
+        size1: 3.2 + rnd() * 2,
+        alpha: 0.26 + Math.min(0.16, speed * 0.004),
+        color: tint.copy(DUST).multiplyScalar(0.85 + rnd() * 0.25),
+        gravity: 0.1,
+        drag: 1.7,
+        hard: 0,
+      });
+    }
+    // chips of turf flung up and back by the tyres
+    if (!rear) return;
+    s.turfAcc[id] += Math.min(30, speed * 1.4) * dt;
+    const fx = Math.sin(sim.heading);
+    const fz = Math.cos(sim.heading);
+    while (s.turfAcc[id] >= 1) {
+      s.turfAcc[id] -= 1;
+      const back = speed * (0.08 + rnd() * 0.1);
+      P.emit({
+        x,
+        y: 0.15,
+        z,
+        vx: wv.x * 0.55 - fx * back + (rnd() - 0.5) * 2.2,
+        vy: 2.2 + rnd() * 2.8,
+        vz: wv.z * 0.55 - fz * back + (rnd() - 0.5) * 2.2,
+        life: 0.8 + rnd() * 0.5,
+        size0: 0.07 + rnd() * 0.07,
+        size1: 0.07 + rnd() * 0.07,
+        alpha: 1,
+        color: TURF[(rnd() * TURF.length) | 0],
+        gravity: -9.8,
+        drag: 0.5,
+        hard: 1,
+      });
+    }
+  }
 
   /**
    * Pure-pursuit steering toward a point on the centreline ahead (look-ahead grows
@@ -410,7 +631,10 @@ export function DriveCar({ track }: { track: Track }) {
     }
     const shake = s.shake * s.shake * 0.12;
     const jx = (Math.random() - 0.5) * shake;
-    const jy = (Math.random() - 0.5) * shake + (sim.surface === 'kerb' && speed > 5 ? (Math.random() - 0.5) * 0.02 : 0);
+    // a fine buzz at high speed (felt through the chassis), smooth rather than random
+    const buzz = THREE.MathUtils.smoothstep(speed, 45, 85) * 0.012;
+    const jx2 = jx + (Math.sin(s.time * 41) + Math.sin(s.time * 67) * 0.6) * buzz * 0.5;
+    const jy = (Math.random() - 0.5) * shake + (sim.surface === 'kerb' && speed > 5 ? (Math.random() - 0.5) * 0.02 : 0) + (Math.sin(s.time * 53) + Math.sin(s.time * 29) * 0.5) * buzz;
 
     if (mode === 'cockpit' || mode === 'hood') {
       camera.near = mode === 'cockpit' ? 0.03 : 0.1;
@@ -418,7 +642,7 @@ export function DriveCar({ track }: { track: Track }) {
       const p = mode === 'cockpit' ? rig.eye : rig.hood;
       tmp.v.copy(p);
       (mode === 'cockpit' ? rig.tilt : body).localToWorld(tmp.v.set(p.x, p.y - (mode === 'cockpit' ? FERRARI_458_DRIVE.cgHeight : 0), p.z));
-      camera.position.set(tmp.v.x + jx, tmp.v.y + jy, tmp.v.z);
+      camera.position.set(tmp.v.x + jx2, tmp.v.y + jy, tmp.v.z);
       // look along the car, glancing slightly into the corner
       const yaw = sim.heading + Math.PI + sim.steerAngle * 0.35;
       tmp.q.setFromAxisAngle(tmp.Y, yaw);
@@ -452,7 +676,7 @@ export function DriveCar({ track }: { track: Track }) {
       want.z += h.nz * sign * push;
     }
     s.camPos.lerp(want, 1 - Math.exp(-dt * 12));
-    camera.position.set(s.camPos.x + jx, s.camPos.y + jy, s.camPos.z);
+    camera.position.set(s.camPos.x + jx2, s.camPos.y + jy, s.camPos.z);
     tmp.look.set(sim.x + Math.sin(sim.heading) * 2.2, 0.85, sim.z + Math.cos(sim.heading) * 2.2);
     camera.lookAt(tmp.look);
     camera.updateProjectionMatrix();
@@ -462,6 +686,8 @@ export function DriveCar({ track }: { track: Track }) {
     <>
       <primitive object={rig.body} />
       <primitive object={rig.skids.mesh} />
+      <primitive object={rig.particles.mesh} />
+      <primitive object={rig.speedLines.mesh} />
     </>
   );
 }

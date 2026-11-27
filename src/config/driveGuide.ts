@@ -22,7 +22,7 @@ export const DRIVE_TOPICS: DriveTopic[] = [
     id: 'start',
     label: 'Start',
     lines: [
-      'Welcome to the Villa Ring! I’ll ride along as your co-driver and help you get the most out of Rosso Corsa.',
+      'Welcome to the Giro di Vallemira! I’ll ride along as your co-driver and help you get the most out of Rosso Corsa.',
       {
         keys: 'W or the up arrow is the throttle, S brakes, and A and D steer. Hold S at a standstill to reverse; Space is the handbrake.',
         touch: 'On a phone or tablet it’s simple: the car steers itself and stays on the road. Right pedal is the throttle, left pedal the brake.',
@@ -43,7 +43,7 @@ export const DRIVE_TOPICS: DriveTopic[] = [
     id: 'track',
     label: 'The track',
     lines: [
-      'The Villa Ring is just over a kilometre long, with ten corners, mostly right-handers.',
+      'The Giro di Vallemira is about 1.7 kilometres of country road: through the village, between stone walls and cypresses.',
       'The tightest is the left-hand hairpin halfway round: take it at about fifty kilometres an hour. The fast sweepers near the end are flat out, almost.',
     ],
   },

@@ -97,32 +97,45 @@ export const FERRARI_458_DRIVE: DriveSpec = {
   steerRate: 1.6,
 };
 
-/** Track layout: closed Catmull-Rom loop through these (x, z) points, in metres. */
+/**
+ * Track layout: closed Catmull-Rom loop through these (x, z) points, in metres.
+ * "Giro di Vallemira" — a country road in the spirit of the classic Italian
+ * road races: through the village on the main straight, between dry-stone
+ * walls, cypress avenues and olive groves. ~1.7 km, tightest bend r ≈ 34 m,
+ * separate stretches stay ≥ 95 m apart (walls never overlap).
+ */
 export const TRACK = {
-  name: 'Villa Ring',
+  name: 'Giro di Vallemira',
   points: [
-    [-120, 0],
-    [80, 0],
-    [170, 20],
-    [200, 90],
-    [160, 150],
-    [80, 140],
-    [30, 100],
-    [-30, 130],
-    [-60, 200],
-    [-140, 210],
-    [-200, 160],
-    [-210, 70],
-    [-180, 15],
+    [-160, 0],
+    [90, 0],
+    [170, 25],
+    [215, 95],
+    [205, 175],
+    [150, 215],
+    [95, 190],
+    [55, 140],
+    [0, 130],
+    [-35, 170],
+    [-25, 240],
+    [20, 300],
+    [10, 370],
+    [-60, 400],
+    [-150, 385],
+    [-215, 330],
+    [-235, 250],
+    [-275, 180],
+    [-290, 100],
+    [-255, 35],
   ] as [number, number][],
-  /** asphalt width (m) */
-  width: 12,
-  /** kerb width (m), painted on corners */
-  kerbWidth: 1.2,
-  /** distance from the centreline to the barriers (m) */
-  wallOffset: 15,
+  /** asphalt width (m): a two-lane country road */
+  width: 10,
+  /** kerb width (m), painted on the tight bends only */
+  kerbWidth: 1.0,
+  /** distance from the centreline to the dry-stone walls (m) */
+  wallOffset: 10.5,
   /** corners tighter than this radius (m) get kerbs */
-  kerbRadius: 140,
+  kerbRadius: 70,
   /** the car starts this many metres behind the start/finish line */
   gridOffset: 18,
 };

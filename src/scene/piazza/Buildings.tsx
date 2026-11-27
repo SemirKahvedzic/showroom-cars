@@ -2,7 +2,7 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useTexture } from '@react-three/drei';
-import { buildFacades, generateBuildings, type FacadeMaterialKey } from './facade';
+import { buildFacades, generateBuildings, type BuildingSpec, type FacadeMaterialKey } from './facade';
 import { awningTexture, doorTextures, geraniumTexture, shopfrontTexture, shutterTexture } from './textures';
 
 export const ROOF_TEXTURES = {
@@ -45,8 +45,9 @@ function addWeathering(m: THREE.MeshStandardMaterial) {
   m.customProgramCacheKey = () => 'piazza-weathering';
 }
 
-export function Buildings() {
-  const specs = useMemo(() => generateBuildings(), []);
+/** Town houses: the square's own ring by default, or any other set (e.g. the village on the test road). */
+export function Buildings({ specs: given }: { specs?: BuildingSpec[] } = {}) {
+  const specs = useMemo(() => given ?? generateBuildings(), [given]);
   const geos = useMemo(() => buildFacades(specs), [specs]);
   useEffect(() => () => geos.forEach((g) => g.dispose()), [geos]);
   const roofTex = useTexture(ROOF_TEXTURES);

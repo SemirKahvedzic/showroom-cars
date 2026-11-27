@@ -21,6 +21,12 @@ body {
   touch-action: none;
 }
 
+/* the homepage is a plain scrolling page: give touch panning back to it */
+html:has(main[data-home]),
+html:has(main[data-home]) body {
+  touch-action: pan-y;
+}
+
 body {
   font-family: var(--font-sans), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;

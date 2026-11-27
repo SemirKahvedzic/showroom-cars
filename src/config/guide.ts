@@ -48,7 +48,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     label: 'How to move',
     lines: [
       'Use W A S D to walk and drag to look around. Click empty space for mouse-look, and press Esc to release it.',
-      'R brings you back to the start, F switches to full screen and H shows all shortcuts. On a phone, use the joystick and swipe to look.',
+      'R brings you back to the start, F switches to full screen and H shows all shortcuts. On a phone, use the joystick or tap where you want to go, and swipe to look.',
     ],
   },
   {
@@ -64,7 +64,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     id: 'drive',
     label: 'Test drive',
     lines: [
-      'Rosso Corsa is ready for a test drive on our circuit, the Villa Ring.',
+      'Rosso Corsa is ready for a test drive on the Giro di Vallemira, our country road through the hills.',
       'Stand next to it and press G, or use the DRIVE button above the car. On the track: W and S for throttle and brake, A and D to steer, C changes the camera.',
     ],
     action: { kind: 'inspect', carId: 'rosso', label: 'Take me to Rosso Corsa' },
@@ -122,7 +122,7 @@ export const VILLA_TOPICS: GuideTopic[] = [
     label: 'How to move',
     lines: [
       'Use W A S D to walk and drag to look around. Click empty space for mouse-look, and press Esc to release it.',
-      'R brings you back to the terrace, F switches to full screen and H shows all shortcuts. On a phone, use the joystick and swipe to look.',
+      'R brings you back to the terrace, F switches to full screen and H shows all shortcuts. On a phone, use the joystick or tap where you want to go, and swipe to look.',
     ],
   },
   {
