@@ -23,9 +23,36 @@ export interface GuideTopic {
   action?: GuideAction;
 }
 
+/**
+ * The showroom host: a 3D figure (one of the visitor models, re-dressed) who
+ * walks with the visitor around the piazza and the villa and talks about the
+ * cars and the art they stop at (src/scene/piazza/hostBrain.ts).
+ */
+export const HOST = {
+  name: 'Giulia',
+  role: 'Your showroom host',
+  /** preferred voices, best first (Web Speech API voice names); falls back to the browser default */
+  voices: [
+    'Microsoft Sonia Online',
+    'Microsoft Libby Online',
+    'Microsoft Aria Online',
+    'Microsoft Jenny Online',
+    'Google UK English Female',
+    'Microsoft Hazel',
+    'Microsoft Zira',
+    'Serena',
+    'Samantha',
+    'Karen',
+    'Female',
+  ],
+  rate: 1.0,
+  pitch: 1.05,
+};
+
+/** The co-driver in the test drive (talking portrait, src/ui/drive/DriveGuide.tsx). */
 export const GUIDE = {
   name: 'Semir',
-  role: 'Your showroom host',
+  role: 'Your co-driver',
   /** portrait used by the talking avatar (src/ui/PhotoAvatar.tsx holds its face landmarks) */
   photo: '/host/host.jpg',
   /** preferred voices, best first (Web Speech API voice names); falls back to the browser default */
@@ -39,8 +66,8 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     id: 'welcome',
     label: 'Welcome',
     lines: [
-      'Benvenuti! I’m Semir, your host at the Villa open-air showroom in the piazza of Vallemira.',
-      'Tonight the square is ours: three cars on the red carpet, a small open-air gallery and a stage. Pick a topic below, or simply start walking.',
+      'Benvenuti! I’m Giulia, your host at the Villa open-air showroom in the piazza of Vallemira.',
+      'Tonight the square is ours: three cars on the red carpet, a small open-air gallery and a stage. Pick a topic below, or simply start walking: I’ll come along and tell you about whatever you stop at.',
     ],
   },
   {
@@ -113,7 +140,7 @@ export const VILLA_TOPICS: GuideTopic[] = [
     id: 'welcome',
     label: 'Welcome',
     lines: [
-      'Welcome to the villa! I’m Semir. Tonight the house on the cliff is open to you, with the sun going down over the sea.',
+      'Welcome to the villa! I’m Giulia, and I’ll walk around with you. Tonight the house on the cliff is open to you, with the sun going down over the sea.',
       'Walk in through any of the three glass portals. Inside: Argento GT, a boutique, and our art collection. Pick a topic, or simply explore.',
     ],
   },
@@ -171,8 +198,13 @@ export const VILLA_TOPICS: GuideTopic[] = [
 
 /** Short contextual lines when the visitor reaches something (placeholders filled in by the UI). */
 export const GUIDE_TIPS = {
-  car: 'This is {name}: {subtitle}. Use the dots on the car to try its features.',
-  carDrivable: 'This is {name}: {subtitle}. Press G when you’re ready for a test drive!',
-  art: '{title}, {subtitle}. Press E for the full story.',
-  product: 'This is our {title}: {subtitle}. Click it, or press E, for the details.',
+  car: 'This is {name}: {subtitle}.',
+  carSpecs: 'A few numbers: {specs}.',
+  carEnd: 'Use the dots on the car to open the doors, switch on the lights or sit inside.',
+  carDrivableEnd: 'Use the dots on the car to try its features, and press G when you’re ready for a test drive!',
+  sculpture: 'Here we have the {title}: {subtitle}.',
+  painting: 'This is “{title}”, {subtitle}.',
+  product: 'This is our {title}: {subtitle}.',
+  artEnd: 'Press E, or DETAILS, if you’d like the full story.',
+  productEnd: 'Click it, or press E, for the details.',
 };

@@ -31,14 +31,22 @@ export interface NpcDef {
    * point – points at `lookAt` every few seconds
    * walk  – strolls along `path` (closed loop) with a walk cycle
    * tour  – walks the `route`, stopping at its stops to look at something (e.g. car to car)
+   * host  – the showroom host: follows the visitor and presents what they stop at (driven by hostBrain)
    */
-  behavior?: 'idle' | 'talk' | 'photo' | 'point' | 'walk' | 'tour';
+  behavior?: 'idle' | 'talk' | 'photo' | 'point' | 'walk' | 'tour' | 'host';
   /** tour: closed loop of waypoints; a waypoint with `look` + `dwell` is a stop */
   route?: { p: Vec2; look?: Vec3; dwell?: number }[];
   /** walk: loop of (x, z) waypoints; `position` should be the first one */
   path?: Vec2[];
   /** walk: m/s */
   speed?: number;
+  /**
+   * Talking mouth (the models have no jaw bone or face morphs): the chin is lowered
+   * in the vertex shader and a mouth opening is drawn between the lips. Measured on
+   * the model in its own geometry units (bind pose): the centre of the
+   * mouth line (x, y, z) and the half-width of the mouth.
+   */
+  mouth?: { center: Vec3; halfWidth: number; /** the face's forward direction in bind pose */ forward: Vec3 };
 }
 
 export const NPCS: NpcDef[] = [
@@ -375,3 +383,23 @@ export const activeNpcs = (): NpcDef[] => (activeVenueId() === 'villa' ? VILLA_N
 
 /** Walker collider radius around a standing figure. */
 export const NPC_COLLIDER_RADIUS = 0.45;
+
+/**
+ * The showroom host (HOST in config/guide.ts): the suit woman, re-dressed in an
+ * emerald blazer so she doesn't read as one of the visitors. She starts beside
+ * the venue's start view and then walks with the visitor (position / lookAt are
+ * only her first frame — hostBrain places her).
+ */
+export const HOST_NPC: NpcDef = {
+  id: 'host',
+  modelUrl: '/models/npc/woman.glb',
+  height: 1.69,
+  position: [0, 0],
+  lookAt: [0, 1.6, 1],
+  arms: 'relaxed',
+  collider: false,
+  behavior: 'host',
+  outfit: { light: '#1f5a4a', dark: '#16181d' },
+  // woman.glb (faces +X in bind pose): nose tip y ≈ 0.893, mouth line ≈ 0.8825, lower lip ≈ 0.879, chin ≈ 0.872
+  mouth: { center: [0.056, 0.8825, 0.001], halfWidth: 0.0115, forward: [1, 0, 0] },
+};

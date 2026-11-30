@@ -2,12 +2,15 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { selectTier, useShowroomStore } from '@/store/useShowroomStore';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
-import { useGLTF } from '@react-three/drei';
+import { useFrame, useThree } from '@react-three/fiber';
+import { Html, useGLTF } from '@react-three/drei';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { activeNpcs, NPCS, VILLA_NPCS, type NpcDef } from '@/config/npcs';
+import { activeNpcs, HOST_NPC, NPCS, VILLA_NPCS, type NpcDef } from '@/config/npcs';
+import { HOST } from '@/config/guide';
 import { DRACO_PATH } from '../vehicles/VehicleModel';
 import { AssetErrorBoundary } from '../utils/ErrorBoundary';
+import { buildColliders } from '../camera/collision';
+import { HostBrain } from './hostBrain';
 
 for (const url of new Set([...NPCS, ...VILLA_NPCS].map((n) => n.modelUrl))) useGLTF.preload(url, DRACO_PATH);
 
@@ -71,7 +74,7 @@ function ensureKeepAttribute(mesh: THREE.SkinnedMesh) {
  * Face, hair and hands are protected through the aKeep vertex weight; the neck
  * (aNeck) only where the texel looks like skin, so collars get re-dyed too.
  */
-function outfitMaterial(src: THREE.MeshStandardMaterial, outfit: NonNullable<NpcDef['outfit']>) {
+function outfitMaterial(src: THREE.MeshStandardMaterial, outfit: NonNullable<NpcDef['outfit']>, mouth?: NpcDef['mouth']) {
   const m = src.clone();
   const col = (c?: string) => (c ? new THREE.Color(c) : new THREE.Color(0, 0, 0));
   const uniforms = {
@@ -79,14 +82,56 @@ function outfitMaterial(src: THREE.MeshStandardMaterial, outfit: NonNullable<Npc
     uMid: { value: col(outfit.mid) },
     uLight: { value: col(outfit.light) },
     uUse: { value: new THREE.Vector3(outfit.dark ? 1 : 0, outfit.mid ? 1 : 0, outfit.light ? 1 : 0) },
+    // talking mouth: 0 closed … 1 wide open (set every frame)
+    uMouth: { value: 0 },
+    uMouthC: { value: new THREE.Vector3(...(mouth?.center ?? [0, 0, 0])) },
+    uMouthW: { value: mouth?.halfWidth ?? 0 },
+    uMouthF: { value: new THREE.Vector3(...(mouth?.forward ?? [1, 0, 0])) },
   };
+  m.userData.mouth = uniforms.uMouth;
+  // the mouth: the chin (lower lip … jaw line) drops a little in the vertex shader, and the gap
+  // between the lips is drawn dark with a hint of upper teeth (all in the model's bind-pose space)
+  // (f: along the face's forward axis, s: sideways, y: up — the models face +X in bind pose)
+  const MOUTH_VERT = `
+    vMouthP = position;
+    {
+      vec3 q = position - uMouthC;
+      float f = dot(q, uMouthF);
+      float s = length(q - uMouthF * f - vec3(0.0, q.y, 0.0));
+      float below = 1.0 - smoothstep(-0.002, 0.0005, q.y);    // under the mouth line
+      float aboveNeck = smoothstep(-0.026, -0.014, q.y);        // the chin moves, the neck doesn't
+      float lateral = 1.0 - smoothstep(uMouthW * 1.3, uMouthW * 2.6, s);
+      float front = smoothstep(-0.03, -0.012, f);
+      float w = uMouth * below * aboveNeck * lateral * front;
+      transformed.y -= w * 0.0042;
+      transformed -= uMouthF * (w * 0.001);
+    }`;
+  const MOUTH_FRAG = `
+    {
+      vec3 q = vMouthP - uMouthC;
+      float f = dot(q, uMouthF);
+      vec3 sv = q - uMouthF * f - vec3(0.0, q.y, 0.0);
+      float s = length(sv);
+      float hw = uMouthW * (0.85 + 0.15 * uMouth);
+      float hh = 0.0026 * uMouth + 0.0002;
+      float y = q.y + 0.0006 * uMouth; // the opening grows mostly downward (the jaw drops)
+      // ellipse between the lips, only on the front of the face
+      float e = (s * s) / (hw * hw) + (y * y) / (hh * hh);
+      float inside = (1.0 - smoothstep(0.5, 1.0, e)) * step(-0.008, f) * step(0.02, uMouth);
+      vec3 cavity = vec3(0.05, 0.014, 0.016);
+      // upper teeth: a soft pale band along the top of the opening when it's open enough
+      float teeth = smoothstep(0.2, 0.6, y / hh) * smoothstep(0.35, 0.7, uMouth) * (1.0 - smoothstep(0.45, 0.9, s / hw));
+      vec3 inner = mix(cavity, vec3(0.62, 0.58, 0.54), teeth * 0.85);
+      diffuseColor.rgb = mix(diffuseColor.rgb, inner, inside);
+    }`;
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    const MOUTH_DECL = '\nuniform float uMouth;\nuniform vec3 uMouthC;\nuniform vec3 uMouthF;\nuniform float uMouthW;\nvarying vec3 vMouthP;';
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aKeep;\nattribute float aNeck;\nvarying float vKeep;\nvarying float vNeck;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKeep = aKeep;\nvNeck = aNeck;');
+      .replace('#include <common>', `#include <common>\nattribute float aKeep;\nattribute float aNeck;\nvarying float vKeep;\nvarying float vNeck;${mouth ? MOUTH_DECL : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvKeep = aKeep;\nvNeck = aNeck;${mouth ? MOUTH_VERT : ''}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vKeep;\nvarying float vNeck;\nuniform vec3 uDark;\nuniform vec3 uMid;\nuniform vec3 uLight;\nuniform vec3 uUse;')
+      .replace('#include <common>', `#include <common>\nvarying float vKeep;\nvarying float vNeck;\nuniform vec3 uDark;\nuniform vec3 uMid;\nuniform vec3 uLight;\nuniform vec3 uUse;${mouth ? MOUTH_DECL : ''}`)
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -121,10 +166,10 @@ function outfitMaterial(src: THREE.MeshStandardMaterial, outfit: NonNullable<Npc
           float keep = max(max(smoothstep(0.45, 0.75, vKeep), smoothstep(0.2, 0.5, vNeck) * skin), hair);
           float garment = 1.0 - keep;
           diffuseColor.rgb = mix(lin, recol, garment);
-        }`,
+        }${mouth ? MOUTH_FRAG : ''}`,
       );
   };
-  m.customProgramCacheKey = () => 'npc-outfit';
+  m.customProgramCacheKey = () => (mouth ? 'npc-outfit-mouth' : 'npc-outfit');
   return m;
 }
 
@@ -135,6 +180,11 @@ const v = (a: THREE.Vector3, b: THREE.Vector3, t: number) => a.clone().lerp(b, t
 const smooth = (x: number) => {
   const c = THREE.MathUtils.clamp(x, 0, 1);
   return c * c * (3 - 2 * c);
+};
+/** Pushes direction `dir` out along `out` until dir·out ≥ min (keeps a limb from cutting into the body). */
+const clearOf = (dir: THREE.Vector3, out: THREE.Vector3, min: number) => {
+  const d = dir.dot(out);
+  return d >= min ? dir : dir.clone().addScaledVector(out, min - d).normalize();
 };
 /** 0→1→0 window inside a repeating cycle (seconds), with soft edges. */
 const pulse = (t: number, period: number, start: number, len: number, ease = 0.6) => {
@@ -197,19 +247,22 @@ function Npc({ def }: { def: NpcDef }) {
     const root = cloneSkinned(gltf.scene) as THREE.Object3D;
     const bones: Bones = {};
     const owned: THREE.Material[] = [];
+    /** talking-mouth uniform (figures with a `mouth`) */
+    let mouth: { value: number } | null = null;
     root.traverse((o) => {
       const m = o as THREE.SkinnedMesh;
       if (m.isMesh) {
         // walkers leave the baked sun shadow (it would stay frozen at their start); the contact blob follows them
-        m.castShadow = behavior !== 'walk' && behavior !== 'tour';
+        m.castShadow = behavior !== 'walk' && behavior !== 'tour' && behavior !== 'host';
         m.receiveShadow = true;
         m.frustumCulled = false; // skinned bounds don't follow the pose
         const mat = m.material as THREE.MeshStandardMaterial;
         if (mat) mat.envMapIntensity = 0.9;
         if (def.outfit && m.isSkinnedMesh && mat) {
           ensureKeepAttribute(m);
-          m.material = outfitMaterial(mat, def.outfit);
+          m.material = outfitMaterial(mat, def.outfit, def.mouth);
           owned.push(m.material as THREE.Material);
+          if (def.mouth) mouth = (m.material as THREE.Material).userData.mouth;
         }
       }
       if ((o as THREE.Bone).isBone) bones[o.name.replace(/^mixamorig:?/, '')] = o as THREE.Bone;
@@ -267,7 +320,7 @@ function Npc({ def }: { def: NpcDef }) {
     }
     const seed = [...def.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 1000, 7) / 10;
     const rootY = root.position.y;
-    return { holder, root, rootY, bones, bind, rest, headYaw, headPitch, seed, owned, phone, s };
+    return { holder, root, rootY, bones, bind, rest, headYaw, headPitch, seed, owned, phone, s, mouth: mouth as { value: number } | null };
   }, [gltf, def, behavior]);
   useEffect(
     () => () => {
@@ -285,9 +338,20 @@ function Npc({ def }: { def: NpcDef }) {
   // walking state: segment, progress, stride phase, remaining dwell, stride amplitude (0 standing … 1 walking)
   const walk = useRef({ seg: 0, u: 0, phase: 0, dwell: behavior === 'tour' ? (def.route?.[0]?.dwell ?? 0) : 0, amp: behavior === 'tour' ? 0 : 1, look: (def.route?.[0]?.look ?? def.lookAt) as readonly number[] });
 
+  // the showroom host is steered by her brain (follows the visitor, presents what they stop at)
+  const camera = useThree((s) => s.camera);
+  const brain = useMemo(() => (behavior === 'host' ? new HostBrain(buildColliders()) : null), [behavior]);
+  const hostLook = useMemo<number[]>(() => [0, 0, 0], []);
+
   useFrame(({ clock }, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05);
     const t = clock.elapsedTime + rig.seed;
+    const host = brain ? brain.update(rig.holder, camera, dt, t) : null;
+    if (rig.mouth) {
+      // syllables: two beating rhythms give an irregular open / close while she talks
+      const syll = Math.abs(Math.sin(t * 7.3)) * 0.75 + Math.abs(Math.sin(t * 11.9 + 0.7)) * 0.4 - 0.12;
+      rig.mouth.value = (host?.talk ?? 0) * THREE.MathUtils.clamp(syll, 0, 1) * 0.75;
+    }
     const { bones, rest, bind, holder } = rig;
     const add = (b: THREE.Bone | undefined, x: number, y: number, z: number) => {
       if (!b) return;
@@ -298,11 +362,18 @@ function Npc({ def }: { def: NpcDef }) {
     };
 
     // ---- walking: follow the route, face the direction of travel; at stops turn to the target and look ----
-    const moving = behavior === 'walk' || behavior === 'tour';
+    const moving = behavior === 'walk' || behavior === 'tour' || !!host;
     let walkPhase = 0;
     let amp = 0;
     let dwellLook: readonly number[] | null = null;
-    if (moving && route.length > 1) {
+    if (host) {
+      walkPhase = host.phase;
+      amp = host.amp;
+      hostLook[0] = host.look.x;
+      hostLook[1] = host.look.y;
+      hostLook[2] = host.look.z;
+      dwellLook = hostLook;
+    } else if (moving && route.length > 1) {
       const w = walk.current;
       const speed = def.speed ?? 1.15;
       const turn = (want: number, rate: number) => {
@@ -355,11 +426,16 @@ function Npc({ def }: { def: NpcDef }) {
       // at a stop: look at the car, letting the gaze travel along it
       const hp = bones.Head.getWorldPosition(new THREE.Vector3());
       const local = new THREE.Vector3(dwellLook[0], dwellLook[1], dwellLook[2]).sub(hp).applyAxisAngle(UP, -holder.rotation.y);
-      headYaw = THREE.MathUtils.clamp(Math.atan2(local.x, local.z), -0.7, 0.7) + Math.sin(t * 0.45) * 0.3;
+      // (the host looks straight at the visitor: only a hint of wander)
+      headYaw = THREE.MathUtils.clamp(Math.atan2(local.x, local.z), -0.7, 0.7) + Math.sin(t * 0.45) * (host ? 0.04 : 0.3);
       headPitch = THREE.MathUtils.clamp(-Math.atan2(local.y, Math.hypot(local.x, local.z)), -0.35, 0.45);
     }
-    const glance = moving && !dwellLook ? Math.sin(t * 0.4) * 0.15 : Math.sin(t * 0.17) * 0.12 + Math.sin(t * 0.53) * 0.04;
-    const talk = behavior === 'talk' ? pulse(t, 5.5, 0.4, 3.4) : 0;
+    const glance = host
+      ? Math.sin(t * 0.21) * 0.03
+      : moving && !dwellLook
+        ? Math.sin(t * 0.4) * 0.15
+        : Math.sin(t * 0.17) * 0.12 + Math.sin(t * 0.53) * 0.04;
+    const talk = behavior === 'talk' ? pulse(t, 5.5, 0.4, 3.4) : host ? host.talk * (1 - amp) : 0;
     const nod = talk * Math.sin(t * 4.2) * 0.07;
     add(bones.Neck, headPitch * 0.4 + nod * 0.4, (headYaw + glance) * 0.4, 0);
     add(bones.Head, headPitch * 0.6 + nod, (headYaw + glance) * 0.6, 0);
@@ -371,6 +447,8 @@ function Npc({ def }: { def: NpcDef }) {
     const fwd = new THREE.Vector3(Math.sin(holder.rotation.y), 0, Math.cos(holder.rotation.y));
     const side = new THREE.Vector3().crossVectors(UP, fwd);
     const upV = UP;
+    // host: she presents the piece with the arm on its side (never reaching across her body)
+    const pointSgn = host ? (host.pointAt.x - holder.position.x) * side.x + (host.pointAt.z - holder.position.z) * side.z >= 0 ? 1 : -1 : 0;
     for (const [L, sgn] of [['Left', 1], ['Right', -1]] as const) {
       const arm = bones[`${L}Arm`];
       const fore = bones[`${L}ForeArm`];
@@ -385,6 +463,30 @@ function Npc({ def }: { def: NpcDef }) {
         const swingU = DOWN.clone().multiplyScalar(Math.cos(sw)).addScaledVector(fwd, Math.sin(sw)).addScaledVector(side, sgn * 0.12).normalize();
         upper = v(r.upper, swingU, amp);
         foreDir = v(r.fore, swingU.clone().addScaledVector(fwd, 0.35).normalize(), amp);
+        if (host && sgn === pointSgn && host.point > 0.01) {
+          // host: presents the piece she's talking about (open palm, a little low: presenting, not aiming)
+          const sh = arm.getWorldPosition(new THREE.Vector3());
+          const at = host.pointAt.clone().sub(sh).setY(Math.min(host.pointAt.y - sh.y, 0.4)).normalize();
+          // stay in front of / beside her: never toward her back
+          const back = at.dot(fwd);
+          if (back < 0.15) at.addScaledVector(fwd, 0.15 - back).normalize();
+          const open = at.clone().addScaledVector(DOWN, 0.35).normalize();
+          upper = v(upper, open, host.point * 0.85);
+          foreDir = v(foreDir, at, host.point);
+        } else if (host && talk > 0.01 && (sgn === -pointSgn || host.point < 0.01) && (sgn < 0 || host.point > 0.01)) {
+          // host: the free hand gestures in front of her while she speaks (the right one when not presenting)
+          const g = talk * (0.6 + 0.4 * Math.sin(t * 2.7));
+          const out = side.clone().multiplyScalar(sgn);
+          upper = v(upper, DOWN.clone().addScaledVector(fwd, 0.4).addScaledVector(out, 0.14), g * 0.8);
+          foreDir = v(foreDir, fwd.clone().multiplyScalar(0.8).addScaledVector(upV, 0.35 + 0.15 * Math.sin(t * 5.1)).addScaledVector(out, 0.12), g);
+        }
+        if (host) {
+          // keep the arms clear of her hips and coat: the upper arm always a little away from the body,
+          // the forearm beside the body unless it's well in front of her
+          const out = side.clone().multiplyScalar(sgn);
+          upper = clearOf(upper, out, 0.17);
+          foreDir = clearOf(foreDir, out, foreDir.dot(fwd) > 0.45 ? -0.2 : 0.1);
+        }
       } else if (behavior === 'talk' && sgn < 0) {
         // right hand gestures while speaking
         const g = talk * (0.6 + 0.4 * Math.sin(t * 2.7));
@@ -427,7 +529,34 @@ function Npc({ def }: { def: NpcDef }) {
     }
   });
 
-  return <primitive object={rig.holder} />;
+  return (
+    <primitive object={rig.holder}>
+      {brain && <HostTag height={def.height} />}
+    </primitive>
+  );
+}
+
+/** Name tag floating over the host's head (so she can't be mistaken for a visitor); dots while she speaks. */
+function HostTag({ height }: { height: number }) {
+  const speaking = useShowroomStore((s) => s.hostSpeaking);
+  const exploring = useShowroomStore((s) => s.mode === 'explore');
+  // stays mounted and is only hidden outside Explore: <Html> runs its own React root, and
+  // unmounting it while the scene renders makes React warn about a synchronous unmount
+  return (
+    <Html position={[0, height + 0.16, 0]} center zIndexRange={[19, 0]} style={{ pointerEvents: 'none', display: exploring ? undefined : 'none' }}>
+      <div className="flex select-none items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-[10.5px] font-semibold tracking-[0.18em] text-white/90 backdrop-blur-sm">
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+        {HOST.name.toUpperCase()}
+        {speaking && (
+          <span className="flex gap-0.5" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="h-1 w-1 animate-pulse rounded-full bg-white/80" style={{ animationDelay: `${i * 0.18}s` }} />
+            ))}
+          </span>
+        )}
+      </div>
+    </Html>
+  );
 }
 
 /** All visitors on the square. */
@@ -444,6 +573,12 @@ export function Npcs() {
           </Suspense>
         </AssetErrorBoundary>
       ))}
+      {/* the showroom host walks with the visitor on every quality tier */}
+      <AssetErrorBoundary fallback={null}>
+        <Suspense fallback={null}>
+          <Npc def={HOST_NPC} />
+        </Suspense>
+      </AssetErrorBoundary>
     </group>
   );
 }

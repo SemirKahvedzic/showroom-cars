@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LogoMark } from './icons';
 import { goImmersive } from './MobileGate';
-import { GUIDE } from '@/config/guide';
+import { HOST } from '@/config/guide';
 
 /** Heavy showroom assets, fetched in the background while the visitor is on the homepage. */
 const PREFETCH = [
@@ -174,11 +174,12 @@ export function HomePage() {
               text="Sculptures and paintings by Botticelli, Leonardo, Monet, Van Gogh and more."
             />
             <div className={`items-center ${card}`}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- tiny static portrait */}
-              <img src={GUIDE.photo} alt="" width={40} height={40} className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-[var(--accent)]/70 short:h-8 short:w-8" />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1f5a4a] text-[16px] font-semibold text-white ring-2 ring-[var(--accent)]/70 short:h-8 short:w-8" aria-hidden>
+                {HOST.name.charAt(0)}
+              </span>
               <div>
-                <div className={cardTitle}>{GUIDE.name}, your host</div>
-                <div className={cardText}>He welcomes you on the square and guides you through everything.</div>
+                <div className={cardTitle}>{HOST.name}, your host</div>
+                <div className={cardText}>She walks with you through the showroom and tells you about the cars and the art.</div>
               </div>
             </div>
           </div>

@@ -105,6 +105,9 @@ interface ShowroomState {
   /** The centred 3D viewer (rotate / zoom a car or an artwork on its own). */
   viewer: ViewerTarget | null;
   openViewer: (v: ViewerTarget | null) => void;
+  /** The host (3D figure walking with the visitor) is saying a line: she gestures while it is typed. */
+  hostSpeaking: boolean;
+  setHostSpeaking: (v: boolean) => void;
   /** Car the user asked to test-drive; the HUD navigates to the track. */
   driveRequest: string | null;
   requestDrive: (id: string) => void;
@@ -199,6 +202,8 @@ export const useShowroomStore = create<ShowroomState>((set) => ({
   cars: {},
   driveRequest: null,
   requestDrive: (driveRequest) => set({ driveRequest }),
+  hostSpeaking: false,
+  setHostSpeaking: (hostSpeaking) => set({ hostSpeaking }),
   walkDesktop: 'keys',
   walkTouch: 'joystick',
   setWalkDesktop: (walkDesktop) =>
