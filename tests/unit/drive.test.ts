@@ -79,9 +79,9 @@ describe('VehicleSim (Ferrari 458)', () => {
 
 describe('Track', () => {
   const t = new Track(TRACK);
-  it('is a short closed circuit whose barriers never overlap', () => {
-    expect(t.length).toBeGreaterThan(900);
-    expect(t.length).toBeLessThan(1600);
+  it('is a closed country-road loop of 1–2 km whose walls never overlap', () => {
+    expect(t.length).toBeGreaterThan(1000);
+    expect(t.length).toBeLessThan(2000);
     expect(t.minRadius()).toBeGreaterThan(TRACK.wallOffset + 3);
     expect(t.minSeparation()).toBeGreaterThan(2 * TRACK.wallOffset + 10);
   });
@@ -115,16 +115,21 @@ describe('VehicleSim on the track', () => {
     while (travelled < t.length + TRACK.gridOffset && time < 120) {
       const i = t.nearest(sim.x, sim.z, hint);
       hint = i;
-      // pure pursuit on the centreline + a cornering speed limit from the curvature ahead
+      // pure pursuit on the centreline
       const la = t.wrap(i + Math.round(8 + Math.max(sim.speed, 5) * 0.6));
       const want = Math.atan2(t.px[la] - sim.x, t.pz[la] - sim.z);
       const err = Math.atan2(Math.sin(want - sim.heading), Math.cos(want - sim.heading));
-      let k = 0;
-      for (let j = 0; j < 90; j += 3) k = Math.max(k, Math.abs(t.curvature[t.wrap(i + j)]));
-      const vMax = Math.sqrt((1.15 * 9.81) / Math.max(k, 1e-3)) * 0.92;
+      // speed like a driver: the most the car may carry now so it can still brake (gently, 5 m/s²)
+      // down to the cornering speed of every bend in the next ~200 samples; brake and throttle
+      // are progressive (full braking mid-bend would step the rear out on the road's long bends)
+      let vMax = Infinity;
+      for (let j = 0; j < 200; j += 2) {
+        const vc = Math.sqrt((1.15 * 9.81) / Math.max(Math.abs(t.curvature[t.wrap(i + j)]), 1e-3)) * 0.92;
+        vMax = Math.min(vMax, Math.sqrt(vc * vc + 2 * 5 * j * t.step));
+      }
       inp.steer = Math.max(-1, Math.min(1, err * 3));
-      inp.throttle = sim.speed < vMax ? 1 : 0;
-      inp.brake = sim.speed > vMax + 3 ? 1 : 0;
+      inp.throttle = Math.max(0, Math.min(1, (vMax - sim.speed) / 4));
+      inp.brake = Math.max(0, Math.min(1, (sim.speed - vMax) / 4));
       const hit = t.query(sim.x, sim.z, hint);
       sim.update(dt, inp, t.surface(hit));
       time += dt;

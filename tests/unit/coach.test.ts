@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getTrack } from '@/drive/trackInstance';
-import { cornerSpeed, DriveCoach, findCorners, type CoachEvent, type CoachInput } from '@/drive/coach';
+import { COACH_DECEL, cornerSpeed, DriveCoach, findCorners, type CoachEvent, type CoachInput } from '@/drive/coach';
 
 const track = getTrack();
 const base: CoachInput = { dt: 0.15, speed: 0, s: 0, offTrack: false, wrongWay: false, assist: false, lapTime: null };
@@ -20,22 +20,38 @@ function run(coach: DriveCoach, s0: number, speed: number, seconds: number, extr
 describe('driving coach', () => {
   const corners = findCorners(track);
 
-  it('finds the corners of the Villa Ring (incl. the left-hand hairpin)', () => {
+  it('finds the bends of the Giro di Vallemira (both ways, the tightest a left-hander)', () => {
     expect(corners.length).toBeGreaterThanOrEqual(6);
-    const hairpin = corners.reduce((a, b) => (b.radius < a.radius ? b : a));
-    expect(hairpin.dir).toBe('left');
-    expect(hairpin.radius).toBeLessThan(30);
+    expect(corners.some((c) => c.dir === 'left')).toBe(true);
+    expect(corners.some((c) => c.dir === 'right')).toBe(true);
+    const tightest = corners.reduce((a, b) => (b.radius < a.radius ? b : a));
+    expect(tightest.dir).toBe('left');
+    expect(tightest.radius).toBeLessThan(40);
   });
 
   it('warns to brake when arriving at a corner far too fast — and in time to stop for it', () => {
-    const hairpin = corners.reduce((a, b) => (b.radius < a.radius ? b : a));
+    // the first bend after the long straight through the start line
+    const bend = corners[0];
     const coach = new DriveCoach(track, corners);
     run(coach, 0, 0, 1); // settle the start-up state
     const v = 50; // 180 km/h
-    const said = run(coach, (hairpin.start - 260 + track.length) % track.length, v, 260 / v);
-    const brake = said.find((e) => e.kind === 'brake' && e.corner === hairpin);
-    expect(brake).toBeTruthy();
-    expect(brake!.kind === 'brake' && brake!.hard).toBe(true);
+    let s = (bend.start - 260 + track.length) % track.length;
+    let warnedAt: number | null = null;
+    let hard = false;
+    for (let t = 0; t < 260 / v && warnedAt === null; t += base.dt) {
+      s = (s + v * base.dt) % track.length;
+      const e = coach.update({ ...base, speed: v, s });
+      if (e?.kind === 'brake' && e.corner === bend) {
+        warnedAt = s;
+        hard = e.hard;
+      }
+    }
+    expect(warnedAt).not.toBeNull();
+    expect(hard).toBe(true);
+    // early enough to brake down to the bend's speed before it begins
+    const dist = (bend.start - warnedAt! + track.length) % track.length;
+    const vc = cornerSpeed(bend.radius);
+    expect(dist).toBeGreaterThan((v * v - vc * vc) / (2 * COACH_DECEL));
   });
 
   it('stays quiet at a sensible corner speed', () => {
