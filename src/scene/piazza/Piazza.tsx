@@ -1,7 +1,7 @@
 'use client';
 import { useTexture } from '@react-three/drei';
 import { Buildings, PLANK_TEXTURES, PLASTER_TEXTURES, ROOF_TEXTURES } from './Buildings';
-import { Fountain } from './Fountain';
+import { Fountain, FountainEar } from './Fountain';
 import { BARK_TEXTURES, SOIL_TEXTURES, Trees } from './Trees';
 import { Church } from './Church';
 import { Barriers, Bunting, Cafes, Flags, Ground, PAVING_TEXTURES } from './Event';
@@ -27,6 +27,7 @@ export function Piazza() {
       <Buildings />
       <Church />
       <Fountain />
+      <FountainEar />
       <Trees />
       <Gallery />
       <Npcs />

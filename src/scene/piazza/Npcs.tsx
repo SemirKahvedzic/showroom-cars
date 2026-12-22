@@ -3,7 +3,7 @@ import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { selectTier, useShowroomStore } from '@/store/useShowroomStore';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Html, useGLTF } from '@react-three/drei';
+import { useGLTF } from '@react-three/drei';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { activeNpcs, HOST_NPC, NPCS, VILLA_NPCS, type NpcDef } from '@/config/npcs';
 import { HOST } from '@/config/guide';
@@ -538,25 +538,59 @@ function Npc({ def }: { def: NpcDef }) {
 
 /** Name tag floating over the host's head (so she can't be mistaken for a visitor); dots while she speaks. */
 function HostTag({ height }: { height: number }) {
-  const speaking = useShowroomStore((s) => s.hostSpeaking);
-  const exploring = useShowroomStore((s) => s.mode === 'explore');
-  // stays mounted and is only hidden outside Explore: <Html> runs its own React root, and
-  // unmounting it while the scene renders makes React warn about a synchronous unmount
-  return (
-    <Html position={[0, height + 0.16, 0]} center zIndexRange={[19, 0]} style={{ pointerEvents: 'none', display: exploring ? undefined : 'none' }}>
-      <div className="flex select-none items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-[10.5px] font-semibold tracking-[0.18em] text-white/90 backdrop-blur-sm">
-        <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-        {HOST.name.toUpperCase()}
-        {speaking && (
-          <span className="flex gap-0.5" aria-hidden>
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="h-1 w-1 animate-pulse rounded-full bg-white/80" style={{ animationDelay: `${i * 0.18}s` }} />
-            ))}
-          </span>
-        )}
-      </div>
-    </Html>
-  );
+  // A plain DOM element placed every frame, not drei's <Html>: <Html> runs its own React
+  // root and unmounts it synchronously, which React reports as an error whenever the tag
+  // unmounts during a render (in development that's every mount: StrictMode remounts).
+  const gl = useThree((s) => s.gl);
+  const anchor = useRef<THREE.Group>(null);
+  const tag = useMemo(() => {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:absolute;top:0;left:0;z-index:19;pointer-events:none;will-change:transform;';
+    el.innerHTML =
+      '<div class="flex select-none items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-[10.5px] font-semibold tracking-[0.18em] text-white/90 backdrop-blur-sm">' +
+      '<span class="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"></span>' +
+      `<span>${HOST.name.toUpperCase()}</span>` +
+      '<span data-dots class="hidden gap-0.5" aria-hidden="true">' +
+      [0, 1, 2].map((i) => `<span class="h-1 w-1 animate-pulse rounded-full bg-white/80" style="animation-delay:${i * 0.18}s"></span>`).join('') +
+      '</span></div>';
+    return el;
+  }, []);
+
+  useEffect(() => {
+    const parent = gl.domElement.parentElement;
+    if (!parent) return;
+    parent.appendChild(tag);
+    const dots = tag.querySelector<HTMLElement>('[data-dots]')!;
+    // the dots show while she speaks
+    const sync = (speaking: boolean) => {
+      dots.classList.toggle('hidden', !speaking);
+      dots.classList.toggle('flex', speaking);
+    };
+    sync(useShowroomStore.getState().hostSpeaking);
+    const unsub = useShowroomStore.subscribe((s, prev) => {
+      if (s.hostSpeaking !== prev.hostSpeaking) sync(s.hostSpeaking);
+    });
+    return () => {
+      unsub();
+      tag.remove();
+    };
+  }, [gl, tag]);
+
+  // follow her head on screen; hidden outside Explore and when she's behind the camera
+  const p = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera, size }) => {
+    const a = anchor.current;
+    if (!a) return;
+    a.getWorldPosition(p).project(camera);
+    const visible = useShowroomStore.getState().mode === 'explore' && p.z < 1 && Math.abs(p.x) < 1.2 && Math.abs(p.y) < 1.2;
+    tag.style.display = visible ? '' : 'none';
+    if (!visible) return;
+    const x = (p.x * 0.5 + 0.5) * size.width;
+    const y = (-p.y * 0.5 + 0.5) * size.height;
+    tag.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`;
+  });
+
+  return <group ref={anchor} position={[0, height + 0.16, 0]} />;
 }
 
 /** All visitors on the square. */

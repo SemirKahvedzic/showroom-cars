@@ -22,8 +22,11 @@ import {
   IconReset,
   IconWalk,
   IconWarn,
+  IconWind,
+  IconWindOff,
   LogoMark,
 } from './icons';
+import { useAmbientWind } from './useAmbientWind';
 
 const panel = 'bg-black/45 backdrop-blur-md border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.35)]';
 
@@ -192,6 +195,8 @@ export function HUD() {
   const { inspectVehicle, exploreMode, resetCamera, setHelpOpen } = useShowroomStore.getState();
   const qualityLabel = quality === 'auto' ? `Auto · ${QUALITY[tier].label}` : QUALITY[tier].label;
   const { isFs, toggle: toggleFs } = useFullscreen();
+  const wind = useAmbientWind(useShowroomStore((s) => s.venue));
+  const toggleWind = wind.toggle;
   const [walkOpen, setWalkOpen] = useState(false);
   const closeWalk = useCallback(() => setWalkOpen(false), []);
   const isTouch = useIsTouch();
@@ -250,6 +255,7 @@ export function HUD() {
       if (e.code === 'KeyH') setHelpOpen(!useShowroomStore.getState().helpOpen);
       if (e.code === 'KeyF') toggleFs();
       if (e.code === 'KeyQ') cycleQuality();
+      if (e.code === 'KeyM') toggleWind();
       if (e.code === 'Escape' && useShowroomStore.getState().helpOpen) setHelpOpen(false);
       if (e.code === 'KeyE') {
         // E = details of the art piece you are standing at (toggle)
@@ -267,7 +273,7 @@ export function HUD() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setHelpOpen, toggleFs]);
+  }, [setHelpOpen, toggleFs, toggleWind]);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 select-none text-white">
@@ -301,6 +307,9 @@ export function HUD() {
           </IconButton>
           <IconButton label={isFs ? 'Exit fullscreen' : 'Fullscreen'} onClick={toggleFs} shortcut="F">
             {isFs ? <IconCollapse /> : <IconExpand />}
+          </IconButton>
+          <IconButton label={wind.on ? 'Sound on' : 'Sound off'} onClick={wind.toggle} shortcut="M · background sound">
+            {wind.on ? <IconWind /> : <IconWindOff />}
           </IconButton>
           <IconButton label={qualityLabel} onClick={cycleQuality} shortcut="Q · render quality">
             <IconGauge />
@@ -549,6 +558,7 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
     ['E / DETAILS button', 'Details of the artwork you are standing at (gallery on the left)'],
     ['R', 'Reset camera'],
     ['F', 'Fullscreen'],
+    ['M', 'Background sound (wind, fountain) on / off'],
     ['Q', 'Cycle render quality (Auto / High / Balanced / Performance)'],
     ['H', 'Toggle this help'],
   ];

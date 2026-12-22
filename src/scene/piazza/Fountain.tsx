@@ -7,6 +7,7 @@ import { FOUNTAIN } from '@/config/piazza';
 import { DRACO_PATH } from '../vehicles/VehicleModel';
 import { PLASTER_TEXTURES } from './Buildings';
 import { rng } from './textures';
+import { audioProximity } from '../audioProximity';
 
 export const LION_URL = '/models/lion_head.glb';
 useGLTF.preload(LION_URL, DRACO_PATH);
@@ -630,4 +631,41 @@ export function Fountain() {
       <points geometry={geo.sprayGeo} material={mats.spray} renderOrder={4} />
     </group>
   );
+}
+
+/** within this distance of the pool's edge the water is at full loudness (m) */
+const EAR_NEAR = 1.5;
+/** beyond this distance from the pool's edge it can no longer be heard (m) */
+const EAR_FAR = 22;
+const _ear = new THREE.Vector3();
+const _right = new THREE.Vector3();
+
+/**
+ * The fountain's ear: every frame, how near the visitor (the camera) is to the
+ * pool and on which side it is, for the running-water sound (src/ui/ambient.ts).
+ * Loudness falls off smoothly with distance, so the water fades in as you walk up
+ * and fades out as you leave.
+ */
+export function FountainEar() {
+  useEffect(
+    () => () => {
+      audioProximity.fountain = 0;
+      audioProximity.fountainPan = 0;
+    },
+    [],
+  );
+  useFrame(({ camera }) => {
+    camera.getWorldPosition(_ear);
+    const dx = FOUNTAIN.position[0] - _ear.x;
+    const dz = FOUNTAIN.position[1] - _ear.z;
+    const centre = Math.hypot(dx, dz);
+    const t = THREE.MathUtils.clamp((centre - R - EAR_NEAR) / (EAR_FAR - EAR_NEAR), 0, 1);
+    audioProximity.fountain = (1 - t) * (1 - t);
+    // side: the fountain's direction against the camera's right vector (kept partial: both ears still hear it)
+    _right.setFromMatrixColumn(camera.matrixWorld, 0);
+    _right.y = 0;
+    const side = centre > 1e-3 ? (_right.x * dx + _right.z * dz) / (centre * Math.max(_right.length(), 1e-3)) : 0;
+    audioProximity.fountainPan = side * 0.6 * Math.min(1, centre / (R + 2));
+  });
+  return null;
 }
