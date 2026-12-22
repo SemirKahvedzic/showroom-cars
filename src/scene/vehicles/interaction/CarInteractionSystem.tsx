@@ -43,29 +43,35 @@ const DEFAULT = defaultCarState();
  * Mounts a CarController for one car instance, drives it from the store every
  * frame and renders the 3D hotspots. Unmount disposes everything it created and
  * restores the model to its loaded state.
+ *
+ * `inViewer`: the copy of the car in the 3D viewer (src/ui/Viewer3D.tsx). Its
+ * dots ride on that copy, so they turn with it; it isn't registered as the
+ * car's controller and offers no options that would leave the viewer.
  */
 export function CarInteractionSystem({
   carId,
   root,
   def,
+  inViewer = false,
 }: {
   carId: string;
   root: THREE.Object3D;
   def: CarModelDefinition;
+  inViewer?: boolean;
 }) {
   const [controller, setController] = useState<CarController | null>(null);
 
   useEffect(() => {
     const c = new CarController(carId, root, def);
-    vehicleRegistry.setController(carId, c);
+    if (!inViewer) vehicleRegistry.setController(carId, c);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- controller wraps imperative three.js objects
     setController(c);
     return () => {
-      vehicleRegistry.setController(carId, null);
+      if (!inViewer) vehicleRegistry.setController(carId, null);
       c.dispose();
-      requestShadowUpdate(3);
+      if (!inViewer) requestShadowUpdate(3);
     };
-  }, [carId, root, def]);
+  }, [carId, root, def, inViewer]);
 
   // Wall-clock timing: animations keep their configured duration and the blink
   // stays at its frequency even when frames are slow or irregular.
@@ -78,10 +84,11 @@ export function CarInteractionSystem({
     last.current = now;
     const s = useShowroomStore.getState().cars[carId] ?? DEFAULT;
     controller.update(dt, now / 1000, s);
-    if (controller.moving) requestShadowUpdate(1);
+    if (controller.moving && !inViewer) requestShadowUpdate(1);
   });
 
   if (!controller) return null;
+  if (inViewer) return <Hotspots carId={carId} controller={controller} inViewer />;
   return (
     <>
       <Hotspots carId={carId} controller={controller} />
@@ -147,15 +154,21 @@ const PART_ICON: Partial<Record<PartId, ReactNode>> = {
 /**
  * 3D option dots on the car. Shown while the car is focused: the user walked up
  * to it and is looking at it, or is inspecting it. They follow moving parts.
+ * While the 3D viewer is open the scene's dots hide (the paused scene would
+ * leave them frozen on top of it); the viewer's own copy shows them instead.
  */
 function Hotspots({
   carId,
   controller,
+  inViewer = false,
 }: {
   carId: string;
   controller: CarController;
+  inViewer?: boolean;
 }) {
-  const visible = useShowroomStore((s) => selectFocusCar(s) === carId);
+  const visible = useShowroomStore((s) =>
+    inViewer ? true : !s.viewer && selectFocusCar(s) === carId,
+  );
   const car = useShowroomStore(selectCar(carId));
   if (!visible) return null;
   const st = useShowroomStore.getState();
@@ -265,10 +278,10 @@ function Hotspots({
     false,
     <IconEnter />,
     () => st.enterCar(carId),
-    caps.interior,
+    caps.interior && !inViewer,
   );
 
-  const driveAnchor = isDrivable(carId)
+  const driveAnchor = isDrivable(carId) && !inViewer
     ? controller.registry.anchors.get("action:drive")
     : undefined;
 

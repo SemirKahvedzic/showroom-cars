@@ -16,6 +16,8 @@ const TYPE_CPS = 48; // typewriter speed (characters per second)
 /** pause after a presentation line before the next one (s), plus reading time per character */
 const TIP_PAUSE = 1.6;
 const TIP_READ_PER_CHAR = 0.035;
+/** a presentation heard to the end isn't repeated when the visitor comes back within this time (ms) */
+const REPEAT_COOLDOWN = 3 * 60_000;
 
 type Line = { text: string; topic?: GuideTopic; tip?: boolean };
 
@@ -102,6 +104,8 @@ export function Guide() {
   const [audioDone, setAudioDone] = useState(true);
   const lineRef = useRef<Line | null>(null);
   const spokenRef = useRef<Line | null>(null);
+  /** presentations already given: the last line said and when (coming back resumes instead of repeating) */
+  const heardRef = useRef(new Map<string, { idx: number; at: number }>());
 
   const speakLine = useCallback((l: Line) => {
     if (!voiceRef.current || !speechSupported() || !speechUnlocked()) {
@@ -134,6 +138,7 @@ export function Guide() {
 
   const say = useCallback(
     (l: Line, idx = 0) => {
+      if (l.tip && l.topic) heardRef.current.set(l.topic.id, { idx, at: Date.now() });
       lineRef.current = l;
       setLine(l);
       setLineIdx(idx);
@@ -231,7 +236,17 @@ export function Guide() {
         const still = topic.id === `car:${s.nearbyCarId}` || topic.id === `art:${s.nearbyArtId}`;
         if (!still) return;
         if (busyRef.current && !lineRefTip.current) return; // let the tour line finish
-        say({ text: topic.lines[0], topic, tip: true }, 0);
+        // back at something she has already talked about: go on where she left off, and stay
+        // quiet if she finished it a moment ago (glancing at a car every few seconds doesn't restart it)
+        const cur = lineRef.current;
+        if (cur?.tip && cur.topic?.id === topic.id && busyRef.current) return; // still saying that line
+        const heard = heardRef.current.get(topic.id);
+        let from = 0;
+        if (heard && Date.now() - heard.at < REPEAT_COOLDOWN) {
+          if (heard.idx >= topic.lines.length - 1) return; // already heard it all
+          from = heard.idx + 1;
+        }
+        say({ text: topic.lines[from], topic, tip: true }, from);
       }, 900);
     });
     return () => {

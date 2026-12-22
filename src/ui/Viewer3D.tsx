@@ -8,6 +8,7 @@ import { getVehicle, type VehicleConfig } from '@/config/vehicles';
 import { getArtPiece, type ArtPiece } from '@/config/gallery';
 import { useShowroomStore } from '@/store/useShowroomStore';
 import { DRACO_PATH, disposePreparedVehicle, prepareVehicle } from '@/scene/vehicles/VehicleModel';
+import { CarInteractionSystem } from '@/scene/vehicles/interaction/CarInteractionSystem';
 import { IconClose } from './icons';
 
 /**
@@ -73,7 +74,7 @@ export function Viewer3D() {
             camera={{ fov: 32, near: 0.01, far: 200, position: car ? [5.5, 2.2, 6.5] : [1.6, 0.9, 2.6] }}
             onPointerDown={() => setSpin(false)}
           >
-            <Studio />
+            <Studio floorRadius={car ? 9 : 2.6} />
             <Suspense fallback={<Loading />}>
               <Bounds fit clip observe margin={car ? 0.78 : 1.1}>
                 {car ? <CarSubject config={car} /> : art!.kind === 'painting' ? <PaintingSubject piece={art!} /> : <ModelSubject piece={art!} />}
@@ -115,15 +116,37 @@ export function Viewer3D() {
   );
 }
 
-/** Neutral studio light: a room environment for reflections, a key and a fill, a dark backdrop. */
-function Studio() {
+const BACKDROP = '#0e0d0c';
+
+/** A soft pool of floor: brightest under the subject, fading out into the backdrop (no visible horizon). */
+function floorTexture() {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.75)');
+  grad.addColorStop(0.75, 'rgba(255,255,255,0.18)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Dark studio: a room environment for reflections, a key and a fill, a dim floor pool on a near-black backdrop. */
+function Studio({ floorRadius }: { floorRadius: number }) {
+  const floorMap = useMemo(() => floorTexture(), []);
+  useEffect(() => () => floorMap.dispose(), [floorMap]);
   const { gl, scene } = useThree();
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = env;
     scene.environmentIntensity = 1.15;
-    scene.background = new THREE.Color('#2a2622');
+    scene.background = new THREE.Color(BACKDROP);
     return () => {
       scene.environment = null;
       env.dispose();
@@ -136,8 +159,8 @@ function Studio() {
       <directionalLight position={[0, 4, 6]} intensity={0.9} color="#fff6ec" />
       <directionalLight position={[-5, 3, -4]} intensity={1.0} color="#dfe8ff" />
       <mesh rotation-x={-Math.PI / 2} position-y={-0.001}>
-        <circleGeometry args={[40, 64]} />
-        <meshStandardMaterial color="#3a3530" roughness={0.9} />
+        <circleGeometry args={[floorRadius, 96]} />
+        <meshStandardMaterial color="#12100f" map={floorMap} transparent depthWrite={false} roughness={0.6} envMapIntensity={0.2} />
       </mesh>
     </>
   );
@@ -164,7 +187,13 @@ function CarSubject({ config }: { config: VehicleConfig }) {
   const prepared = useMemo(() => prepareVehicle(gltf.scene, config), [gltf, config]);
   useEffect(() => () => disposePreparedVehicle(prepared), [prepared]);
   useFitOnce();
-  return <primitive object={prepared.pivot} />;
+  // the option dots sit on this copy of the car, so they turn with it and work here too
+  return (
+    <>
+      <primitive object={prepared.pivot} />
+      {config.model && <CarInteractionSystem carId={config.id} root={prepared.root} def={config.model} inViewer />}
+    </>
+  );
 }
 
 /** Sculptures and boutique pieces: the model, scaled to a common size and standing on the floor. */
